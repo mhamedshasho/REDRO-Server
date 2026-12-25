@@ -163,6 +163,11 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
     HeartbeatReplayGuard replayGuard,
     CancellationToken cancellationToken) =>
 {
+    if (!context.Request.IsHttps)
+    {
+        return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
+    }
+
     if (!Guid.TryParseExact(nodeId, "N", out _) ||
         request.TimestampUnixSeconds <= 0 ||
         string.IsNullOrWhiteSpace(request.Nonce) ||
