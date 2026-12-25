@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -40,16 +41,28 @@ foreach (var site in configuredIngress.Sites.Where(site => site.Enabled))
     }
 }
 
+var configuredSiteSlugs = configuredIngress.Sites
+    .Where(site => site.Enabled)
+    .Select(site => site.Slug)
+    .ToHashSet(StringComparer.Ordinal);
+var permitLimitPerSite = builder.Configuration.GetValue("Ingress:RateLimitPerSite", 120);
+if (permitLimitPerSite is < 1 or > 10000)
+{
+    throw new InvalidOperationException("Ingress:RateLimitPerSite must be between 1 and 10000.");
+}
+
 builder.Services.AddRateLimiter(options =>
 {
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
-        RateLimitPartition.GetFixedWindowLimiter("workload-ingress-global", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 120,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimitPerSite,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -72,6 +85,25 @@ builder.Services.AddHttpClient("workload-upstream", client =>
 });
 
 var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    var startedAt = Stopwatch.GetTimestamp();
+    try
+    {
+        await next();
+    }
+    finally
+    {
+        var siteKey = IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs);
+        app.Logger.LogInformation(
+            "Ingress request completed: Site={SiteKey} Method={Method} StatusCode={StatusCode} ElapsedMs={ElapsedMs}",
+            siteKey,
+            context.Request.Method,
+            context.Response.StatusCode,
+            Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+    }
+});
 
 app.UseRateLimiter();
 
