@@ -61,10 +61,16 @@ docs/
 
 ## Development
 
-Prerequisites:
-- Windows 10 22H2 or Windows 11.
-- .NET 10 SDK.
-- PowerShell 7 or Windows PowerShell 5.1.
+Development prerequisites:
+- Windows 11 (recommended) or a suitably patched Windows 10 22H2 host.
+- .NET 10 SDK to restore, build and run the test suite.
+- PowerShell 7 or Windows PowerShell 5.1 for administration scripts.
+
+Runtime prerequisites for the current framework-dependent builds:
+- Install the .NET 10 ASP.NET Core Runtime (the .NET 10 SDK also includes the runtime) on the Windows host.
+- No separate SQLite server or database installation is required; the current Control Plane uses an embedded SQLite file.
+- Node.js and Docker are not required to run the current server processes.
+- A future signed self-contained Windows installer is planned so end users will not need to install .NET separately; that installer is not available yet.
 
 Build:
 
