@@ -39,6 +39,30 @@ builder.Services
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return Task.CompletedTask;
         };
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var role = context.Principal?.FindFirstValue(ClaimTypes.Role);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            var accountRepository = context.HttpContext.RequestServices
+                .GetRequiredService<AdminAccountRepository>();
+            var account = await accountRepository.FindByIdAsync(
+                userId,
+                context.HttpContext.RequestAborted);
+
+            // Account disablement or role changes take effect on the next request.
+            if (account is null || !account.IsEnabled || !string.Equals(account.Role, role, StringComparison.Ordinal))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
