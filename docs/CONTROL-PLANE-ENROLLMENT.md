@@ -48,7 +48,7 @@ Body:
 }
 ```
 
-The API validates the node ID and P-256 public-only key (private-key PEMs are rejected), rejects already enrolled IDs, and returns a random 256-bit challenge with a five-minute expiry. Requests are rate-limited per remote IP.
+The API validates the node ID and P-256 public-only key (private-key PEMs are rejected), then returns a random 256-bit challenge with a five-minute expiry. Re-enrollment is accepted only when the submitted public key exactly matches the key already registered for that node ID; a different key is rejected. Requests are rate-limited per remote IP.
 
 ### Complete enrollment
 
@@ -83,11 +83,27 @@ $env:REDRO_ENROLLMENT_TOKEN = "<bootstrap-secret>"
 
 For a Windows Service, process-scoped variables in an interactive PowerShell window are not inherited by the already-running service. Configure service environment securely through your deployment process and restart the service. Avoid putting the bootstrap token in scripts, command-line arguments, source control, or logs. Machine-level environment variables are readable by local administrators and should be treated as a development-stage configuration approach, not a hardened production secret store.
 
+## Read-only node overview API
+
+`GET /api/v1/nodes`
+
+Requires HTTPS and the `X-REDRO-Admin-Token` header. Configure `REDRO_ADMIN_TOKEN` with a randomly generated secret of at least 32 characters. The endpoint returns node IDs, enrollment times, last-seen timestamps and derived status (`online` within 90 seconds, otherwise `offline`; nodes without a heartbeat are `never_connected`). Public keys are never included in the response. Requests are rate-limited per remote IP.
+
+Generate an admin token in PowerShell:
+
+```powershell
+$env:REDRO_ADMIN_TOKEN = [Convert]::ToBase64String(
+    [Security.Cryptography.RandomNumberGenerator]::GetBytes(48)
+)
+```
+
+This is a temporary shared-secret administrator gate, not a complete user identity system. Do not expose it to browsers or distribute it to customers. A proper authenticated dashboard with roles, MFA and audit logging is still required before public deployment.
+
 ## Current limitations
 
-- The agent now performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
+- The agent performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
 - The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication. Existing nodes do not need it for routine heartbeats, so the token can be rotated after the provisioning window.
-- Node listing and administrator APIs are intentionally absent until dashboard authentication, RBAC and audit logging exist.
-- Challenge state and heartbeat replay nonces are in memory. Restarting the control plane invalidates pending challenges and clears replay history; heartbeat timestamps are also checked against a two-minute window.
+- The node overview endpoint uses a single configured administrator secret. User accounts, RBAC, MFA, audit logs and a browser dashboard are not implemented.
+- Challenge state and heartbeat replay nonces are in memory. Restarting the control plane invalidates pending challenges and clears replay history; heartbeat timestamps are also checked against a two-minute window. Heartbeat requests are rate-limited per remote IP.
 - The SQLite file and its parent directory must be protected by Windows ACLs and included in a tested backup policy.
 - Enrollment must be performed over HTTPS. Do not disable this check for production.
