@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Redro.Server.Agent\Redro.Server.Agent.csproj" />
+    <ProjectReference Include="..\..\src\Redro.Server.ControlPlane\Redro.Server.ControlPlane.csproj" />
   </ItemGroup>
 </Project>
