@@ -67,6 +67,13 @@ public sealed class SystemHealthCollector(ILogger<SystemHealthCollector> logger)
                     return null;
                 }
 
+                if (current.Idle < previous.Value.Idle ||
+                    current.Kernel < previous.Value.Kernel ||
+                    current.User < previous.Value.User)
+                {
+                    return null;
+                }
+
                 var idleDelta = current.Idle - previous.Value.Idle;
                 var kernelDelta = current.Kernel - previous.Value.Kernel;
                 var userDelta = current.User - previous.Value.User;
