@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Http.Features;
 using Redro.Server.ControlPlane.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -120,6 +121,29 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Bound request bodies before JSON deserialization. The limit accommodates
+// normal telemetry snapshots while preventing unbounded API request bodies.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1"))
+    {
+        const long maxApiRequestBytes = 256 * 1024;
+        var bodySizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (bodySizeFeature is { IsReadOnly: false })
+        {
+            bodySizeFeature.MaxRequestBodySize = maxApiRequestBytes;
+        }
+
+        if (context.Request.ContentLength > maxApiRequestBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
+    }
+
+    await next();
+});
 
 // Enforce HTTPS for every versioned API route, including authenticated
 // management endpoints that do not each declare their own transport check.
@@ -723,7 +747,9 @@ static bool IsValidTelemetry(NodeTelemetrySnapshot telemetry, DateTimeOffset now
         telemetry.MachineName.Length > 128 ||
         string.IsNullOrWhiteSpace(telemetry.OperatingSystem) ||
         telemetry.OperatingSystem.Length > 128 ||
+        string.IsNullOrWhiteSpace(telemetry.OperatingSystemVersion) ||
         telemetry.OperatingSystemVersion.Length > 128 ||
+        string.IsNullOrWhiteSpace(telemetry.AgentVersion) ||
         telemetry.AgentVersion.Length > 64 ||
         telemetry.UptimeSeconds < 0 ||
         telemetry.Disks is null || telemetry.Disks.Count > 64 ||
@@ -743,15 +769,19 @@ static bool IsValidTelemetry(NodeTelemetrySnapshot telemetry, DateTimeOffset now
     }
 
     if (telemetry.Disks.Any(disk =>
+            disk is null ||
             string.IsNullOrWhiteSpace(disk.Name) || disk.Name.Length > 128 ||
-            disk.Format.Length > 32 || disk.TotalBytes < 0 ||
-            disk.AvailableBytes < 0 || disk.AvailableBytes > disk.TotalBytes))
+            string.IsNullOrWhiteSpace(disk.Format) || disk.Format.Length > 32 ||
+            disk.TotalBytes < 0 || disk.AvailableBytes < 0 ||
+            disk.AvailableBytes > disk.TotalBytes))
     {
         return false;
     }
 
     return !telemetry.Networks.Any(network =>
+        network is null ||
         string.IsNullOrWhiteSpace(network.Name) || network.Name.Length > 128 ||
+        string.IsNullOrWhiteSpace(network.NetworkInterfaceType) ||
         network.NetworkInterfaceType.Length > 64 ||
         network.SpeedBitsPerSecond < -1 ||
         network.BytesReceived < 0 || network.BytesSent < 0);
