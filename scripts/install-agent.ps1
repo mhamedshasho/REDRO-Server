@@ -29,7 +29,15 @@ if ($null -ne $existing) {
 }
 
 $installDirectory = Join-Path $env:ProgramFiles "REDRO\Server Agent"
+$dataDirectory = Join-Path $env:ProgramData "REDRO\Server Agent"
 New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
+New-Item -ItemType Directory -Force -Path $dataDirectory | Out-Null
+
+# Restrict node identity and local diagnostic data to the service and trusted administrators.
+& icacls.exe $dataDirectory /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "BUILTIN\Administrators:(OI)(CI)F" "NT AUTHORITY\LOCAL SERVICE:(OI)(CI)M" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not secure the REDRO data directory ACL."
+}
 Copy-Item -Path (Join-Path (Split-Path -Parent $agentPath) "*") -Destination $installDirectory -Recurse -Force
 
 $installedAgentPath = Join-Path $installDirectory "Redro.Server.Agent.exe"
