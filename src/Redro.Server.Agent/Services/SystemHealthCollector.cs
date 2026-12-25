@@ -108,8 +108,8 @@ public sealed class SystemHealthCollector(ILogger<SystemHealthCollector> logger)
             }
 
             return new MemoryHealth(
-                status.TotalPhysical,
-                status.AvailablePhysical,
+                (long)Math.Min(status.TotalPhysical, (ulong)long.MaxValue),
+                (long)Math.Min(status.AvailablePhysical, (ulong)long.MaxValue),
                 status.MemoryLoad);
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
