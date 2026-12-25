@@ -12,7 +12,12 @@ if (OperatingSystem.IsWindows())
     });
 }
 
+builder.Services.AddHttpClient(nameof(ControlPlaneClient), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Services.AddSingleton<NodeIdentityService>();
+builder.Services.AddSingleton<ControlPlaneClient>();
 builder.Services.AddSingleton<SystemHealthCollector>();
 builder.Services.AddHostedService<AgentWorker>();
 
