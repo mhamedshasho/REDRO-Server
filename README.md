@@ -38,6 +38,10 @@ Windows 10 standard support ended on October 14, 2025. Production deployments mu
 10. Automated backups, restore testing and disaster recovery.
 11. Offline-aware dashboard behavior and reconnect handling.
 
+## Remote access and public hosting
+
+REDRO Connect is the planned outbound-tunnel layer for exposing approved customer websites and APIs over HTTPS without router port forwarding or a mandatory purchased domain. The first provider candidate is Cloudflare Tunnel, with Quick Tunnel limited to temporary demos and named tunnels requiring a configured hostname. The current Control Plane is an administrative dashboard and must not be exposed through a public tunnel. A separate, default-deny Workload Ingress and provider lifecycle manager are required before public hosting can be enabled. See [REDRO Connect architecture](docs/REDRO-CONNECT-REMOTE-ACCESS.md). Remote access is planned, not implemented, in the current early-development build.
+
 ## Repository layout
 
 ```text
