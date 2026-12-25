@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Redro.Server.ControlPlane.Services;
 
 namespace Redro.Server.Agent.Tests;
@@ -33,6 +34,7 @@ public sealed class NodeRepositoryTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);
