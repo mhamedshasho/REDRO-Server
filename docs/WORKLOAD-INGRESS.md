@@ -29,11 +29,36 @@ Edit `src/Redro.Server.WorkloadIngress/appsettings.json` and configure a site en
 {
   "Slug": "our-website-khalil",
   "UpstreamBaseUrl": "http://127.0.0.1:3000",
-  "Enabled": true
+  "Enabled": true,
+  "AccessMode": "PublicReadOnly",
+  "AccessTokenEnvironmentVariable": ""
 }
 ```
 
 The upstream application must already be running on that local port. Only IP-literal loopback addresses (`127.0.0.1` or `::1`) and non-privileged ports are accepted. Hostnames, external addresses, LAN addresses, HTTPS upstreams, embedded credentials, and upstream base paths are rejected.
+
+### Access modes
+
+Each enabled site must explicitly select an access mode:
+
+- `PublicReadOnly`: public GET, HEAD, and OPTIONS only. POST, PUT, PATCH, and DELETE are rejected.
+- `ProtectedApi`: supported API methods require an exact `Authorization: Bearer <token>` header. Configure `AccessTokenEnvironmentVariable` with the *name* of an operating-system environment variable, not the secret itself. The variable must contain at least 32 UTF-8 bytes. The ingress validates the bearer token and does not forward that ingress credential to the upstream application.
+
+Example for a protected API:
+
+```json
+{
+  "Slug": "private-api",
+  "UpstreamBaseUrl": "http://127.0.0.1:3001",
+  "Enabled": true,
+  "AccessMode": "ProtectedApi",
+  "AccessTokenEnvironmentVariable": "REDRO_PRIVATE_API_TOKEN"
+}
+```
+
+Set `REDRO_PRIVATE_API_TOKEN` in the Windows service/process environment before starting the ingress. Never commit the token to appsettings, source control, or logs. Enabled protected sites fail startup if the environment variable is missing or shorter than 32 UTF-8 bytes.
+
+The ingress also applies a conservative global limit of 120 requests per minute across all sites, returning HTTP 429 when exceeded. This is intentionally global because a local tunnel client may make all remote visitors appear to originate from the same loopback address.
 
 The public-facing local route becomes:
 
@@ -45,7 +70,7 @@ All routes are disabled by default in the sample configuration. Change the slug 
 
 ## Automated safety tests
 
-The solution includes `Redro.Server.WorkloadIngress.Tests`, covering site-slug validation and upstream restrictions (loopback IP only, HTTP only, non-privileged ports, and no credentials, query, fragment, or base path). Run all tests with:
+The solution includes `Redro.Server.WorkloadIngress.Tests`, covering site-slug validation, upstream restrictions, access modes, allowed HTTP methods, and bearer-token validation (loopback IP only, HTTP only, non-privileged ports, and no credentials, query, fragment, or base path). Run all tests with:
 
 ```powershell
 dotnet test .\REDRO.Server.sln -c Release
@@ -58,7 +83,8 @@ This is an early ingress prototype, not a finished hosting platform:
 - Site configuration is local JSON, not yet managed through the dashboard or a database.
 - No public tunnel process is started or managed by this application.
 - No TLS terminates in this process; it is intended to sit behind a trusted HTTPS tunnel provider.
-- No per-site authentication, authorization, rate limits, upload policy, or customer access log UI exists yet.
+- Authentication is available for protected APIs and read-only mode for public sites; there is no per-site identity system, configurable rate limit, upload policy, or customer access log UI yet.
+- The initial rate limit is global (120 requests/minute), not per visitor or per site.
 - WebSockets and long-lived streaming routes have not been validated.
 - The proxy does not rewrite application base paths. Configure the upstream app to work at its root path, or use a future path-aware deployment adapter.
 - The ingress has no dynamic service discovery and no Docker/container orchestration yet.
