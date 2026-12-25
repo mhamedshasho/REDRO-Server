@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
@@ -77,14 +76,14 @@ app.Map("/{**catchAll}", async (
     }
 
     var slug = segments[1];
-    if (!Regex.IsMatch(slug, "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"))
+    if (!IngressSafetyPolicy.IsValidSlug(slug))
     {
         return Results.NotFound(new { error = "site_route_not_found" });
     }
 
     var site = options.CurrentValue.Sites.FirstOrDefault(item =>
         item.Enabled && string.Equals(item.Slug, slug, StringComparison.Ordinal));
-    if (site is null || !TryGetSafeUpstream(site.UpstreamBaseUrl, out var upstreamBase))
+    if (site is null || !IngressSafetyPolicy.TryGetSafeUpstream(site.UpstreamBaseUrl, out var upstreamBase))
     {
         return Results.NotFound(new { error = "site_not_found_or_disabled" });
     }
@@ -169,25 +168,6 @@ app.Map("/{**catchAll}", async (
 
 app.Run();
 
-static bool TryGetSafeUpstream(string? value, out Uri upstream)
-{
-    upstream = null!;
-    if (!Uri.TryCreate(value, UriKind.Absolute, out var candidate) ||
-        candidate.Scheme != Uri.UriSchemeHttp ||
-        !IPAddress.TryParse(candidate.Host, out var address) ||
-        !IPAddress.IsLoopback(address) ||
-        candidate.Port is < 1024 or > 65535 ||
-        candidate.UserInfo.Length != 0 ||
-        candidate.Query.Length != 0 ||
-        candidate.Fragment.Length != 0 ||
-        candidate.AbsolutePath != "/")
-    {
-        return false;
-    }
-
-    upstream = candidate;
-    return true;
-}
 
 static HashSet<string> GetRequestConnectionTokens(IHeaderDictionary headers) =>
     headers.TryGetValue("Connection", out var values)
