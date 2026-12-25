@@ -1,6 +1,11 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
 using Redro.Server.ControlPlane.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,7 +15,32 @@ var databasePath = builder.Configuration["REDRO_CONTROL_PLANE_DB"]
 var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
+builder.Services.AddSingleton(new AdminAccountRepository(databasePath));
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
+builder.Services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "__Host-REDRO.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.Path = "/";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = false;
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("enrollment", httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -42,12 +72,66 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
             AutoReplenishment = true
         }));
+
+    options.AddPolicy("login", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(15),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
 });
 
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
+
 var repository = app.Services.GetRequiredService<NodeRepository>();
+var adminAccounts = app.Services.GetRequiredService<AdminAccountRepository>();
 await repository.InitializeAsync();
+await adminAccounts.InitializeAsync();
+
+var bootstrapUsername = builder.Configuration["REDRO_BOOTSTRAP_ADMIN_USERNAME"]?.Trim();
+var bootstrapPassword = builder.Configuration["REDRO_BOOTSTRAP_ADMIN_PASSWORD"];
+if (!string.IsNullOrWhiteSpace(bootstrapUsername) &&
+    Regex.IsMatch(bootstrapUsername, @"^[A-Za-z0-9._-]{3,32}$") &&
+    !string.IsNullOrEmpty(bootstrapPassword) &&
+    bootstrapPassword.Length >= 14 &&
+    bootstrapPassword.Length <= 256)
+{
+    var bootstrapAccount = new AdminAccount(
+        string.Empty,
+        bootstrapUsername,
+        bootstrapUsername.ToUpperInvariant(),
+        string.Empty,
+        "Owner",
+        true,
+        DateTimeOffset.UtcNow);
+    var hasher = app.Services.GetRequiredService<IPasswordHasher<AdminAccount>>();
+    var passwordHash = hasher.HashPassword(bootstrapAccount, bootstrapPassword);
+    var created = await adminAccounts.CreateInitialOwnerAsync(
+        bootstrapUsername,
+        passwordHash,
+        DateTimeOffset.UtcNow);
+    if (created)
+    {
+        await adminAccounts.WriteAuditAsync(
+            null,
+            "bootstrap_owner_created",
+            bootstrapUsername,
+            null,
+            DateTimeOffset.UtcNow);
+        app.Logger.LogInformation("Initial REDRO owner account was created from bootstrap configuration");
+    }
+}
+else
+{
+    app.Logger.LogWarning(
+        "No valid bootstrap owner credentials were provided. Configure REDRO_BOOTSTRAP_ADMIN_USERNAME and REDRO_BOOTSTRAP_ADMIN_PASSWORD (14-256 characters) for first-time setup.");
+}
 
 app.MapGet("/healthz", () => Results.Ok(new
 {
@@ -56,9 +140,11 @@ app.MapGet("/healthz", () => Results.Ok(new
     utc = DateTimeOffset.UtcNow
 }));
 
-app.MapGet("/api/v1/nodes", async (
+app.MapPost("/api/v1/auth/login", async (
+    AdminLoginRequest request,
     HttpContext context,
-    NodeRepository nodeRepository,
+    AdminAccountRepository accountRepository,
+    IPasswordHasher<AdminAccount> passwordHasher,
     CancellationToken cancellationToken) =>
 {
     if (!context.Request.IsHttps)
@@ -66,11 +152,93 @@ app.MapGet("/api/v1/nodes", async (
         return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
     }
 
-    if (!HasValidAdminToken(context, builder.Configuration["REDRO_ADMIN_TOKEN"]))
+    if (string.IsNullOrWhiteSpace(request.Username) ||
+        string.IsNullOrEmpty(request.Password) ||
+        request.Username.Length > 32 ||
+        request.Password.Length > 256)
     {
         return Results.Unauthorized();
     }
 
+    var account = await accountRepository.FindByUsernameAsync(request.Username, cancellationToken);
+    var verification = account is { IsEnabled: true }
+        ? passwordHasher.VerifyHashedPassword(account, account.PasswordHash, request.Password)
+        : PasswordVerificationResult.Failed;
+
+    if (account is null || !account.IsEnabled ||
+        verification == PasswordVerificationResult.Failed)
+    {
+        await accountRepository.WriteAuditAsync(
+            null,
+            "login_failed",
+            request.Username,
+            context.Connection.RemoteIpAddress?.ToString(),
+            DateTimeOffset.UtcNow,
+            cancellationToken);
+        return Results.Unauthorized();
+    }
+
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, account.UserId),
+        new Claim(ClaimTypes.Name, account.Username),
+        new Claim(ClaimTypes.Role, account.Role)
+    };
+    var principal = new ClaimsPrincipal(
+        new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    await context.SignInAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme,
+        principal,
+        new AuthenticationProperties
+        {
+            IsPersistent = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8),
+            AllowRefresh = false
+        });
+
+    await accountRepository.WriteAuditAsync(
+        account.UserId,
+        "login_succeeded",
+        account.Username,
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.Ok(new
+    {
+        user = new { account.UserId, account.Username, account.Role },
+        expiresAtUtc = DateTimeOffset.UtcNow.AddHours(8)
+    });
+}).RequireRateLimiting("login");
+
+app.MapPost("/api/v1/auth/logout", async (
+    HttpContext context,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    await accountRepository.WriteAuditAsync(
+        userId,
+        "logout",
+        context.User.Identity?.Name,
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/auth/me", (HttpContext context) => Results.Ok(new
+{
+    userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+    username = context.User.Identity?.Name,
+    role = context.User.FindFirstValue(ClaimTypes.Role)
+})).RequireAuthorization();
+
+app.MapGet("/api/v1/nodes", async (
+    NodeRepository nodeRepository,
+    CancellationToken cancellationToken) =>
+{
     var now = DateTimeOffset.UtcNow;
     var nodes = await nodeRepository.ListAsync(cancellationToken);
     var response = nodes.Select(node => new NodeOverviewResponse(
@@ -89,7 +257,109 @@ app.MapGet("/api/v1/nodes", async (
         total = nodes.Count,
         nodes = response
     });
-}).RequireRateLimiting("admin");
+}).RequireAuthorization().RequireRateLimiting("admin");
+
+app.MapGet("/api/v1/admin/users", async (
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    var accounts = await accountRepository.ListAsync(cancellationToken);
+    return Results.Ok(accounts.Select(account => new
+    {
+        account.UserId,
+        account.Username,
+        account.Role,
+        account.IsEnabled,
+        account.CreatedAtUtc
+    }));
+}).RequireAuthorization(policy => policy.RequireRole("Owner"));
+
+app.MapPost("/api/v1/admin/users", async (
+    AdminCreateUserRequest request,
+    HttpContext context,
+    AdminAccountRepository accountRepository,
+    IPasswordHasher<AdminAccount> passwordHasher,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Username) ||
+        !Regex.IsMatch(request.Username, @"^[A-Za-z0-9._-]{3,32}$") ||
+        string.IsNullOrEmpty(request.Password) ||
+        request.Password.Length is < 14 or > 256 ||
+        request.Role is not ("Admin" or "Operator" or "Viewer"))
+    {
+        return Results.BadRequest(new { error = "invalid_account_details" });
+    }
+
+    var account = new AdminAccount(
+        Guid.NewGuid().ToString("N"),
+        request.Username.Trim(),
+        request.Username.Trim().ToUpperInvariant(),
+        string.Empty,
+        request.Role,
+        true,
+        DateTimeOffset.UtcNow);
+    var hash = passwordHasher.HashPassword(account, request.Password);
+    var created = await accountRepository.CreateAsync(
+        account.UserId,
+        account.Username,
+        hash,
+        account.Role,
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    if (!created)
+    {
+        return Results.Conflict(new { error = "username_already_exists" });
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "admin_user_created",
+        account.Username,
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.Created($"/api/v1/admin/users/{account.UserId}", new
+    {
+        account.UserId,
+        account.Username,
+        account.Role,
+        account.IsEnabled
+    });
+}).RequireAuthorization(policy => policy.RequireRole("Owner"));
+
+app.MapPost("/api/v1/admin/users/{userId}/disable", async (
+    string userId,
+    HttpContext context,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    var disabled = await accountRepository.SetEnabledAsync(userId, false, cancellationToken);
+    if (!disabled)
+    {
+        return Results.NotFound();
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "admin_user_disabled",
+        userId,
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.NoContent();
+}).RequireAuthorization(policy => policy.RequireRole("Owner"));
+
+app.MapGet("/api/v1/admin/audit", async (
+    int? limit,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    var entries = await accountRepository.GetRecentAuditAsync(limit ?? 100, cancellationToken);
+    return Results.Ok(entries);
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin"));
 
 app.MapPost("/api/v1/enrollment/challenge", async (
     EnrollmentChallengeRequest request,
@@ -317,24 +587,6 @@ static bool HasValidBootstrapToken(HttpContext context, string? configuredToken)
 }
 
  
-static bool HasValidAdminToken(HttpContext context, string? configuredToken)
-{
-    if (string.IsNullOrWhiteSpace(configuredToken) || configuredToken.Length < 32)
-    {
-        return false;
-    }
-
-    var suppliedToken = context.Request.Headers["X-REDRO-Admin-Token"].ToString();
-    if (string.IsNullOrEmpty(suppliedToken) || suppliedToken.Length > 512)
-    {
-        return false;
-    }
-
-    var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(configuredToken));
-    var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedToken));
-    return CryptographicOperations.FixedTimeEquals(expectedHash, suppliedHash);
-}
-
 static bool IsValidP256PublicKey(string pem)
 {
     // ImportFromPem also accepts private-key PEMs. Only accept the public
@@ -360,6 +612,8 @@ static bool IsValidP256PublicKey(string pem)
     }
 }
 
+public sealed record AdminLoginRequest(string Username, string Password);
+public sealed record AdminCreateUserRequest(string Username, string Password, string Role);
 public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyPem);
 public sealed record EnrollmentChallengeResponse(string ChallengeId, string ChallengeBase64, DateTimeOffset ExpiresAtUtc);
 public sealed record EnrollmentCompleteRequest(string ChallengeId, string SignatureBase64);
