@@ -1,4 +1,9 @@
 using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -90,13 +95,43 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string accessMode) =>
+    [Fact]
+    public async Task ProtectedApiForwardsRequestAndDoesNotLeakIngressToken()
+    {
+        var upstreamBuilder = WebApplication.CreateBuilder();
+        upstreamBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var upstream = upstreamBuilder.Build();
+        upstream.MapGet("/ping", (HttpContext context) => Results.Json(new
+        {
+            authorization = context.Request.Headers.Authorization.ToString(),
+            path = context.Request.Path.Value
+        }));
+        await upstream.StartAsync();
+
+        var addresses = upstream.Services.GetRequiredService<IServer>()
+            .Features.Get<IServerAddressesFeature>()!;
+        var upstreamAddress = addresses.Addresses.Single();
+
+        using var factory = CreateFactory("ProtectedApi", upstreamAddress);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+
+        using var response = await client.GetAsync("/s/test-site/ping");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("", document.RootElement.GetProperty("authorization").GetString());
+        Assert.Equal("/ping", document.RootElement.GetProperty("path").GetString());
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(string accessMode, string upstreamBaseUrl = "http://127.0.0.1:65534") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Ingress:Sites:0:Slug"] = "test-site",
-                    ["Ingress:Sites:0:UpstreamBaseUrl"] = "http://127.0.0.1:65534",
+                    ["Ingress:Sites:0:UpstreamBaseUrl"] = upstreamBaseUrl,
                     ["Ingress:Sites:0:Enabled"] = "true",
                     ["Ingress:Sites:0:AccessMode"] = accessMode,
                     ["Ingress:Sites:0:AccessTokenEnvironmentVariable"] = TokenEnvironmentVariable
