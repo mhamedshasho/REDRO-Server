@@ -126,17 +126,14 @@ app.MapPost("/api/v1/enrollment/complete", async (
             return Results.Unauthorized();
         }
 
-        try
+        var enrolled = await nodeRepository.EnsureEnrolledAsync(
+            pending.NodeId,
+            pending.PublicKeyPem,
+            DateTimeOffset.UtcNow,
+            cancellationToken);
+        if (!enrolled)
         {
-            var enrolled = await nodeRepository.EnsureEnrolledAsync(
-                pending.NodeId,
-                pending.PublicKeyPem,
-                DateTimeOffset.UtcNow,
-                cancellationToken);
-            if (!enrolled)
-            {
-                return Results.Conflict(new { error = "node_identity_mismatch" });
-            }
+            return Results.Conflict(new { error = "node_identity_mismatch" });
         }
 
         return Results.Created($"/api/v1/nodes/{pending.NodeId}", new
