@@ -6,7 +6,9 @@ The first milestone is a Windows service that starts reliably, gathers local hea
 
 ## Runtime boundaries
 
-- **Windows Agent:** .NET Worker Service installed as a Windows Service. Runs under a dedicated low-privilege service identity where practical.
+- **Windows Agent:** .NET Worker Service installed as a Windows Service. Runs under the low-privilege LocalService identity.
+- **Node identity:** stable GUID plus an ECDSA P-256 signing key. The private key is DPAPI machine-protected and persisted under ProgramData with restrictive NTFS ACLs. The public key is available to the future enrollment protocol.
+- **Identity recovery:** corrupted or undecryptable identity data stops agent startup rather than silently creating a new node identity. Administrators must use an explicit recovery/re-enrollment procedure.
 - **Control plane (future):** central dashboard and API. It must not be required for local workloads to keep running.
 - **Node services (future):** separately managed database, storage, application and monitoring components.
 - **IT operations (future):** authenticated, audited, narrowly scoped operations. No unrestricted public PowerShell endpoint.
