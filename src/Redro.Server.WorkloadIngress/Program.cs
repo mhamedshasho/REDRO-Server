@@ -92,7 +92,7 @@ app.Map("/{**catchAll}", async (
     if (context.Request.Method is not ("GET" or "HEAD" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS"))
     {
         context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
-        context.Response.Headers.Allow = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
+        context.Response.Headers["Allow"] = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
         return Results.Empty;
     }
 
@@ -133,7 +133,7 @@ app.Map("/{**catchAll}", async (
             string.Equals(location.Host, upstreamBase.Host, StringComparison.OrdinalIgnoreCase) &&
             location.Port == upstreamBase.Port)
         {
-            context.Response.Headers.Location = $"/s/{slug}{location.PathAndQuery}";
+            context.Response.Headers["Location"] = $"/s/{slug}{location.PathAndQuery}";
         }
 
         if (response.Content is not null)
