@@ -28,7 +28,16 @@ if ($null -ne $existing) {
     throw "Service $serviceName already exists. Use the upgrade procedure; do not overwrite an installed service."
 }
 
-$binaryPath = '"' + $agentPath + '"'
+$installDirectory = Join-Path $env:ProgramFiles "REDRO\Server Agent"
+New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
+Copy-Item -Path (Join-Path (Split-Path -Parent $agentPath) "*") -Destination $installDirectory -Recurse -Force
+
+$installedAgentPath = Join-Path $installDirectory "Redro.Server.Agent.exe"
+if (-not (Test-Path -LiteralPath $installedAgentPath -PathType Leaf)) {
+    throw "Agent copy failed. No Windows Service was created."
+}
+
+$binaryPath = '"' + $installedAgentPath + '"'
 New-Service -Name $serviceName -DisplayName $displayName -Description "Local monitoring agent for REDRO Server." -BinaryPathName $binaryPath -StartupType Automatic | Out-Null
 
 # Run with the low-privilege built-in LocalService identity, not LocalSystem.
