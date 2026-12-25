@@ -52,7 +52,7 @@ Passwords are hashed with the ASP.NET Core Identity password hasher. Plaintext p
 
 Successful login issues an eight-hour, non-sliding authentication cookie named `__Host-REDRO.Auth`. It is HttpOnly, Secure, SameSite=Strict, host-only and scoped to `/`. Login is rate-limited to five attempts per remote IP per 15-minute window. Authentication failures return a generic response and are recorded in the audit log without recording passwords.
 
-The cookie is a browser session credential. Do not copy it into application code or expose it to JavaScript. HTTPS is mandatory. The dashboard must not disable browser cookie protections or enable permissive cross-origin credential sharing.
+The cookie is a browser session credential. Do not copy it into application code or expose it to JavaScript. HTTPS is mandatory. The dashboard must not disable browser cookie protections or enable permissive cross-origin credential sharing. State-changing cookie-authenticated requests also require an antiforgery request token in the `X-CSRF-TOKEN` header. First call `GET /api/v1/auth/csrf`, retain the returned request token in page memory, and send it with login, logout, account creation and account-disable requests. The paired antiforgery cookie is HttpOnly, Secure and SameSite=Strict; do not read it from JavaScript.
 
 ### Roles and user administration
 
