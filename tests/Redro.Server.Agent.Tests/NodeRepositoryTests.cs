@@ -42,6 +42,61 @@ public sealed class NodeRepositoryTests
         }
     }
     [Fact]
+    public async Task Telemetry_IsPersistedAndCanBeReadBack()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "REDRO-ControlPlane-Tests", Guid.NewGuid().ToString("N"));
+        var databasePath = Path.Combine(directory, "nodes.db");
+
+        try
+        {
+            var repository = new NodeRepository(databasePath);
+            await repository.InitializeAsync();
+            var nodeId = Guid.NewGuid().ToString("N");
+            await repository.AddAsync(
+                nodeId,
+                "public-key",
+                DateTimeOffset.UtcNow);
+
+            var capturedAt = DateTimeOffset.UtcNow;
+            var snapshot = new NodeTelemetrySnapshot(
+                capturedAt,
+                "REDRO-TEST",
+                "Microsoft Windows 11",
+                "10.0",
+                "1.0.0",
+                3600,
+                false,
+                12.5,
+                45.25,
+                16_000_000_000,
+                8_000_000_000,
+                new[] { new NodeDiskTelemetry("C:", "NTFS", 500_000, 200_000) },
+                new[] { new NodeNetworkTelemetry("Ethernet", "Ethernet", true, 1_000_000, 1000, 2000) });
+            var receivedAt = DateTimeOffset.UtcNow;
+
+            Assert.True(await repository.SaveTelemetryAsync(nodeId, snapshot, receivedAt));
+
+            var stored = await repository.GetTelemetryAsync(nodeId);
+            Assert.NotNull(stored);
+            Assert.Equal(nodeId, stored.NodeId);
+            Assert.Equal(receivedAt.ToUniversalTime(), stored.ReceivedAtUtc.ToUniversalTime());
+            Assert.Equal("REDRO-TEST", stored.Snapshot.MachineName);
+            Assert.Equal(12.5, stored.Snapshot.CpuUsagePercent);
+            Assert.Equal(45.25, stored.Snapshot.MemoryUsagePercent);
+            Assert.Single(stored.Snapshot.Disks);
+            Assert.Single(stored.Snapshot.Networks);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task EnsureEnrolled_AllowsSameKeyButRejectsKeyReplacement()
     {
         var directory = Path.Combine(Path.GetTempPath(), "REDRO-ControlPlane-Tests", Guid.NewGuid().ToString("N"));
