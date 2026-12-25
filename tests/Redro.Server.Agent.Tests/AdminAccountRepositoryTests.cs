@@ -113,6 +113,36 @@ public sealed class AdminAccountRepositoryTests
         }
     }
 
+    [Fact]
+    public async Task PasswordHash_CanBeUpgradedWithoutChangingAccountRole()
+    {
+        var databasePath = CreateDatabasePath();
+        try
+        {
+            var repository = new AdminAccountRepository(databasePath);
+            await repository.InitializeAsync();
+            var userId = Guid.NewGuid().ToString("N");
+            Assert.True(await repository.CreateAsync(
+                userId,
+                "operator",
+                "old-password-hash",
+                "Operator",
+                DateTimeOffset.UtcNow));
+
+            Assert.True(await repository.UpdatePasswordHashAsync(userId, "new-password-hash"));
+
+            var account = await repository.FindByIdAsync(userId);
+            Assert.NotNull(account);
+            Assert.Equal("new-password-hash", account.PasswordHash);
+            Assert.Equal("Operator", account.Role);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            DeleteDatabaseDirectory(databasePath);
+        }
+    }
+
     private static string CreateDatabasePath()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"redro-admin-tests-{Guid.NewGuid():N}");
