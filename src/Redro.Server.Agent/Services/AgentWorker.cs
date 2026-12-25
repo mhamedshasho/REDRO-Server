@@ -35,10 +35,19 @@ public sealed class AgentWorker(
                 {
                     if (!enrolled)
                     {
-                        enrolled = await controlPlaneClient.EnrollAsync(stoppingToken);
+                        // Existing nodes authenticate with their private key first.
+                        // The bootstrap token is needed only for initial enrollment.
+                        enrolled = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
+                        if (!enrolled)
+                        {
+                            enrolled = await controlPlaneClient.EnrollAsync(stoppingToken);
+                            if (enrolled)
+                            {
+                                enrolled = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
+                            }
+                        }
                     }
-
-                    if (enrolled)
+                    else
                     {
                         enrolled = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
                     }
