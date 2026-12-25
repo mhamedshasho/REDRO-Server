@@ -71,6 +71,34 @@ public sealed class NodeRepository(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<string?> GetPublicKeyAsync(string nodeId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT PublicKeyPem FROM Nodes WHERE NodeId = $nodeId LIMIT 1;";
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
+    }
+
+    public async Task<bool> UpdateHeartbeatAsync(
+        string nodeId,
+        DateTimeOffset seenAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Nodes
+            SET LastSeenUtc = $lastSeenUtc, Status = 'online'
+            WHERE NodeId = $nodeId;
+            """;
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        command.Parameters.AddWithValue("$lastSeenUtc", seenAtUtc.ToUniversalTime().ToString("O"));
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<IReadOnlyList<RegisteredNode>> ListAsync(CancellationToken cancellationToken = default)
     {
         var nodes = new List<RegisteredNode>();
