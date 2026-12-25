@@ -48,7 +48,7 @@ public sealed class AgentWorker(
                         connected = await controlPlaneClient.EnrollAsync(stoppingToken);
                         if (connected)
                         {
-                            connected = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
+                            connected = await controlPlaneClient.SendHeartbeatAsync(snapshot, stoppingToken);
                         }
                     }
 
