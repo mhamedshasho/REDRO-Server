@@ -104,7 +104,7 @@ public sealed class ControlPlaneClient(
         return true;
     }
 
-    public async Task<bool> SendHeartbeatAsync(CancellationToken cancellationToken)
+    public async Task<bool> SendHeartbeatAsync(Models.HealthSnapshot snapshot, CancellationToken cancellationToken)
     {
         if (!IsConfigured)
         {
@@ -114,7 +114,32 @@ public sealed class ControlPlaneClient(
         var identity = identityService.GetIdentity();
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-        var payload = Encoding.UTF8.GetBytes($"{identity.NodeId}|{timestamp}|{nonce}");
+        var telemetry = new TelemetrySnapshot(
+            snapshot.CapturedAtUtc,
+            snapshot.MachineName,
+            snapshot.OperatingSystem,
+            snapshot.OperatingSystemVersion,
+            snapshot.AgentVersion,
+            (long)Math.Max(0, snapshot.Uptime.TotalSeconds),
+            snapshot.IsElevated,
+            snapshot.CpuUsagePercent,
+            snapshot.MemoryUsagePercent,
+            snapshot.TotalMemoryBytes,
+            snapshot.AvailableMemoryBytes,
+            snapshot.Disks.Select(disk => new DiskTelemetry(
+                disk.Name, disk.Format, disk.TotalBytes, disk.AvailableBytes)).ToArray(),
+            snapshot.Networks.Select(network => new NetworkTelemetry(
+                network.Name,
+                network.NetworkInterfaceType,
+                network.IsOperational,
+                network.SpeedBitsPerSecond,
+                network.BytesReceived,
+                network.BytesSent)).ToArray());
+
+        var telemetryJson = JsonSerializer.SerializeToUtf8Bytes(telemetry, JsonOptions);
+        var telemetryHash = Convert.ToHexString(SHA256.HashData(telemetryJson));
+        CryptographicOperations.ZeroMemory(telemetryJson);
+        var payload = Encoding.UTF8.GetBytes($"{identity.NodeId}|{timestamp}|{nonce}|{telemetryHash}");
         var signature = identityService.SignChallenge(payload);
         CryptographicOperations.ZeroMemory(payload);
 
@@ -129,6 +154,7 @@ public sealed class ControlPlaneClient(
                 {
                     timestampUnixSeconds = timestamp,
                     nonce,
+                    telemetry,
                     signatureBase64 = Convert.ToBase64String(signature)
                 }, options: JsonOptions)
             };
@@ -153,4 +179,29 @@ public sealed class ControlPlaneClient(
         string ChallengeId,
         string ChallengeBase64,
         DateTimeOffset ExpiresAtUtc);
+
+    private sealed record TelemetrySnapshot(
+        DateTimeOffset CapturedAtUtc,
+        string MachineName,
+        string OperatingSystem,
+        string OperatingSystemVersion,
+        string AgentVersion,
+        long UptimeSeconds,
+        bool IsElevated,
+        double? CpuUsagePercent,
+        double? MemoryUsagePercent,
+        long? TotalMemoryBytes,
+        long? AvailableMemoryBytes,
+        IReadOnlyList<DiskTelemetry> Disks,
+        IReadOnlyList<NetworkTelemetry> Networks);
+
+    private sealed record DiskTelemetry(string Name, string Format, long TotalBytes, long AvailableBytes);
+
+    private sealed record NetworkTelemetry(
+        string Name,
+        string NetworkInterfaceType,
+        bool IsOperational,
+        long SpeedBitsPerSecond,
+        long BytesReceived,
+        long BytesSent);
 }
