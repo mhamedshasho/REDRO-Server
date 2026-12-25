@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 public static partial class IngressSafetyPolicy
 {
     private static readonly Regex SlugPattern = new(
-        "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$",
+        "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     public static bool IsValidSlug(string? value) =>
