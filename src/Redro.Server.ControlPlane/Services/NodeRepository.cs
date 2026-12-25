@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace Redro.Server.ControlPlane.Services;
@@ -48,6 +49,13 @@ public sealed class NodeRepository(string databasePath)
 
             CREATE INDEX IF NOT EXISTS IX_HeartbeatNonces_ExpiresAtUtc
                 ON HeartbeatNonces (ExpiresAtUtc);
+
+            CREATE TABLE IF NOT EXISTS NodeTelemetry (
+                NodeId TEXT NOT NULL PRIMARY KEY,
+                ReceivedAtUtc TEXT NOT NULL,
+                SnapshotJson TEXT NOT NULL,
+                FOREIGN KEY (NodeId) REFERENCES Nodes(NodeId) ON DELETE CASCADE
+            );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -162,6 +170,63 @@ public sealed class NodeRepository(string databasePath)
         command.Parameters.AddWithValue("$nodeId", nodeId);
         command.Parameters.AddWithValue("$lastSeenUtc", seenAtUtc.ToUniversalTime().ToString("O"));
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    public async Task<bool> SaveTelemetryAsync(
+        string nodeId,
+        NodeTelemetrySnapshot snapshot,
+        DateTimeOffset receivedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshotJson = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO NodeTelemetry (NodeId, ReceivedAtUtc, SnapshotJson)
+            VALUES ($nodeId, $receivedAtUtc, $snapshotJson)
+            ON CONFLICT(NodeId) DO UPDATE SET
+                ReceivedAtUtc = excluded.ReceivedAtUtc,
+                SnapshotJson = excluded.SnapshotJson;
+            """;
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        command.Parameters.AddWithValue("$receivedAtUtc", receivedAtUtc.ToUniversalTime().ToString("O"));
+        command.Parameters.AddWithValue("$snapshotJson", snapshotJson);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    public async Task<StoredNodeTelemetry?> GetTelemetryAsync(
+        string nodeId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT ReceivedAtUtc, SnapshotJson
+            FROM NodeTelemetry
+            WHERE NodeId = $nodeId
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var snapshot = JsonSerializer.Deserialize<NodeTelemetrySnapshot>(
+            reader.GetString(1),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        return new StoredNodeTelemetry(
+            nodeId,
+            DateTimeOffset.Parse(reader.GetString(0)),
+            snapshot);
     }
 
     public async Task<IReadOnlyList<RegisteredNode>> ListAsync(CancellationToken cancellationToken = default)
