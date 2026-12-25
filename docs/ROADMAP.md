@@ -31,7 +31,7 @@
 - [x] Responsive dashboard shell with sign-in, node details and automatic refresh.
 - [x] Owner/Admin audit log view.
 - [ ] Customer-safe status and routine controls.
-- [ ] Separate IT administrator console and user management UI.
+- [x] Owner-only administrator account list, creation and disable controls.
 - [ ] MFA and incident/support workflow.
 
 ## Milestone 4 — Workload services
