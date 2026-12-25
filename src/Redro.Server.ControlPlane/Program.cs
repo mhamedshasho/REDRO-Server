@@ -109,6 +109,20 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Enforce HTTPS for every versioned API route, including authenticated
+// management endpoints that do not each declare their own transport check.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1") && !context.Request.IsHttps)
+    {
+        context.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
+        return;
+    }
+
+    await next();
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
