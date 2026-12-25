@@ -3,7 +3,14 @@ using Microsoft.Data.Sqlite;
 
 namespace Redro.Server.ControlPlane.Services;
 
-public sealed record NodeDashboardRecord(\n    string NodeId,\n    DateTimeOffset EnrolledAtUtc,\n    DateTimeOffset? LastSeenUtc,\n    string Status,\n    StoredNodeTelemetry? Telemetry);\n\npublic sealed record RegisteredNode(
+public sealed record NodeDashboardRecord(
+    string NodeId,
+    DateTimeOffset EnrolledAtUtc,
+    DateTimeOffset? LastSeenUtc,
+    string Status,
+    StoredNodeTelemetry? Telemetry);
+
+public sealed record RegisteredNode(
     string NodeId,
     string PublicKeyPem,
     DateTimeOffset EnrolledAtUtc,
