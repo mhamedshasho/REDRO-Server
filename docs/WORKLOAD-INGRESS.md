@@ -58,7 +58,7 @@ Example for a protected API:
 
 Set `REDRO_PRIVATE_API_TOKEN` in the Windows service/process environment before starting the ingress. Never commit the token to appsettings, source control, or logs. Enabled protected sites fail startup if the environment variable is missing or shorter than 32 UTF-8 bytes.
 
-The ingress also applies a conservative global limit of 120 requests per minute across all sites, returning HTTP 429 when exceeded. This is intentionally global because a local tunnel client may make all remote visitors appear to originate from the same loopback address.
+The ingress applies a fixed-window limit of 120 requests per minute per configured site by default (set `Ingress:RateLimitPerSite` to change it; valid range 1–10000). Each configured slug receives its own bucket. Health checks and unknown/unconfigured routes share one bounded system bucket, preventing attacker-controlled paths from creating unbounded limiter partitions. Exceeding a bucket returns HTTP 429. Structured access logs record the configured site key (or system bucket), HTTP method, response status, and elapsed time; they deliberately omit raw paths, query strings, request bodies, authorization headers, and client addresses.
 
 The public-facing local route becomes:
 
