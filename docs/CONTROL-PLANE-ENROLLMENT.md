@@ -104,6 +104,6 @@ This is a temporary shared-secret administrator gate, not a complete user identi
 - The agent performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
 - The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication. Existing nodes do not need it for routine heartbeats, so the token can be rotated after the provisioning window.
 - The node overview endpoint uses a single configured administrator secret. User accounts, RBAC, MFA, audit logs and a browser dashboard are not implemented.
-- Challenge state and heartbeat replay nonces are in memory. Restarting the control plane invalidates pending challenges and clears replay history; heartbeat timestamps are also checked against a two-minute window. Heartbeat requests are rate-limited per remote IP.
+- Enrollment challenge state remains in memory, so a control-plane restart invalidates pending challenges safely. Heartbeat nonces are stored in SQLite with a short expiry, so replay protection survives process restarts. Heartbeat timestamps are also checked against a two-minute window, and requests are rate-limited per remote IP.
 - The SQLite file and its parent directory must be protected by Windows ACLs and included in a tested backup policy.
 - Enrollment must be performed over HTTPS. Do not disable this check for production.
