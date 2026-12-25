@@ -11,7 +11,7 @@ The first milestone is a Windows service that starts reliably, gathers local hea
 - **Identity recovery:** corrupted or undecryptable identity data stops agent startup rather than silently creating a new node identity. Administrators must use an explicit recovery/re-enrollment procedure.
 - **Control plane:** ASP.NET Core API with SQLite persistence for initial node enrollment. It must not be required for local workloads to keep running.
 - **Enrollment:** one-time bootstrap secret authorizes a short-lived challenge; the node proves possession of its ECDSA P-256 private key by signing the challenge. The API requires HTTPS, applies per-IP rate limiting and persists only the node public key.
-- **Heartbeat:** enrolled nodes send a signed timestamp-and-nonce message every 30 seconds over HTTPS. The control plane verifies it against the registered public key, rejects stale timestamps and replayed nonces, and updates last-seen status.
+- **Heartbeat:** enrolled nodes send a signed timestamp-and-nonce message every 30 seconds over HTTPS. The control plane verifies it against the registered public key, rejects stale timestamps and replayed nonces, stores nonce consumption in SQLite to preserve replay protection across restarts, and updates last-seen status.
 - **Node services (future):** separately managed database, storage, application and monitoring components.
 - **IT operations (future):** authenticated, audited, narrowly scoped operations. No unrestricted public PowerShell endpoint.
 
