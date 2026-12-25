@@ -52,3 +52,16 @@ The uninstall script removes the Windows Service but intentionally leaves publis
 - No database or application installation.
 - No automatic power-on after power loss; configure firmware AC power recovery and consider a UPS.
 - No claim of production readiness.
+
+
+## Node identity storage
+
+On first service startup, the agent creates a stable node ID and an ECDSA P-256 signing key. The private key is protected with Windows DPAPI machine scope; it is not written to disk in plaintext.
+
+The identity file is stored at:
+
+```text
+%ProgramData%\REDRO\Server Agent\identity.json
+```
+
+The installer restricts this directory to SYSTEM, local Administrators and the LocalService agent account. Do not copy this file to another computer as a way to clone a node. A Windows image or machine restore may require an explicit identity recovery/re-enrollment process. If the file is corrupt or cannot be decrypted, the agent fails closed instead of silently generating a new identity.
