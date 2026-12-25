@@ -86,10 +86,16 @@ app.MapPost("/api/v1/enrollment/challenge", async (
 
 app.MapPost("/api/v1/enrollment/complete", async (
     EnrollmentCompleteRequest request,
+    HttpContext context,
     EnrollmentChallengeStore challengeStore,
     NodeRepository nodeRepository,
     CancellationToken cancellationToken) =>
 {
+    if (!context.Request.IsHttps)
+    {
+        return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
+    }
+
     if (string.IsNullOrWhiteSpace(request.ChallengeId) ||
         request.ChallengeId.Length > 64 ||
         string.IsNullOrWhiteSpace(request.SignatureBase64) ||
