@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151f">
+  <meta name="description" content="REDRO Server management dashboard">
+  <title>REDRO Server</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main id="login-view" class="login-shell" hidden>
+    <section class="login-card">
+      <a class="brand brand-large" href="/" aria-label="REDRO Server home"><span class="brand-mark">R</span><span>REDRO<span class="brand-light">SERVER</span></span></a>
+      <p class="eyebrow">CONTROL PLANE</p>
+      <h1>Welcome back</h1>
+      <p class="muted">Sign in to manage your Windows server nodes.</p>
+      <form id="login-form" class="form-stack">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="32">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button class="button button-primary button-full" type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="login-footnote">Protected administrator access</p>
+    </section>
+  </main>
+
+  <div id="app-view" class="app-shell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="REDRO Server"><span class="brand-mark">R</span><span>REDRO<span class="brand-light">SERVER</span></span></a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">▦</span> Overview</button>
+        <button class="nav-item" data-view="nodes"><span class="nav-icon">▣</span> Server nodes</button>
+        <button class="nav-item" data-view="audit" id="audit-nav" hidden><span class="nav-icon">≡</span> Audit log</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection-indicator"><span class="status-dot status-online"></span><span>Control plane connected</span></div>
+        <div class="user-card"><div class="avatar" id="user-avatar">R</div><div class="user-meta"><strong id="user-name">Administrator</strong><span id="user-role">Owner</span></div><button id="logout-button" class="icon-button" title="Sign out" aria-label="Sign out">↗</button></div>
+      </div>
+    </aside>
+
+    <section class="main-area">
+      <header class="topbar">
+        <div><div class="breadcrumb">REDRO SERVER <span>/</span> <strong id="page-breadcrumb">Overview</strong></div><h1 id="page-title">Overview</h1></div>
+        <div class="topbar-actions"><span class="last-updated" id="last-updated">Waiting for data</span><button id="refresh-button" class="button button-secondary"><span aria-hidden="true">↻</span> Refresh</button></div>
+      </header>
+
+      <div id="overview-view" class="page-view">
+        <section class="welcome-row"><div><p class="eyebrow">INFRASTRUCTURE</p><h2>Your server fleet, at a glance.</h2><p class="muted">Monitor connected Windows machines and their latest health reports.</p></div><div class="live-pill"><span class="pulse"></span> LIVE MONITORING</div></section>
+        <section class="stats-grid" aria-label="Fleet summary">
+          <article class="stat-card"><div class="stat-top"><span>Total nodes</span><span class="stat-icon">▣</span></div><strong id="stat-total">—</strong><small>Registered machines</small></article>
+          <article class="stat-card"><div class="stat-top"><span>Online</span><span class="stat-icon green">●</span></div><strong id="stat-online">—</strong><small>Heartbeat received recently</small></article>
+          <article class="stat-card"><div class="stat-top"><span>Offline</span><span class="stat-icon red">●</span></div><strong id="stat-offline">—</strong><small>Needs attention</small></article>
+          <article class="stat-card"><div class="stat-top"><span>Never connected</span><span class="stat-icon amber">○</span></div><strong id="stat-never">—</strong><small>Awaiting first heartbeat</small></article>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><h3>Server nodes</h3><p class="muted">Latest status and resource utilization</p></div><button class="text-button" data-view="nodes">View all nodes <span>→</span></button></div>
+          <div class="table-wrap"><table><thead><tr><th>NODE</th><th>STATUS</th><th>CPU</th><th>MEMORY</th><th>LAST SEEN</th></tr></thead><tbody id="overview-node-rows"><tr><td colspan="5" class="empty-state">Loading nodes…</td></tr></tbody></table></div>
+        </section>
+      </div>
+
+      <div id="nodes-view" class="page-view" hidden>
+        <section class="page-intro"><div><p class="muted">All registered Windows machines connected to this control plane.</p></div><label class="search-box"><span>⌕</span><input id="node-search" type="search" placeholder="Search nodes…" aria-label="Search nodes"></label></section>
+        <section class="panel"><div class="table-wrap"><table><thead><tr><th>NODE</th><th>STATUS</th><th>CPU</th><th>MEMORY</th><th>STORAGE</th><th>LAST SEEN</th><th></th></tr></thead><tbody id="all-node-rows"><tr><td colspan="7" class="empty-state">Loading nodes…</td></tr></tbody></table></div></section>
+      </div>
+
+      <div id="audit-view" class="page-view" hidden>
+        <section class="page-intro"><p class="muted">Recent administrator activity recorded by the control plane.</p></section>
+        <section class="panel"><div class="table-wrap"><table><thead><tr><th>EVENT</th><th>TARGET</th><th>ACTOR</th><th>IP ADDRESS</th><th>TIME</th></tr></thead><tbody id="audit-rows"><tr><td colspan="5" class="empty-state">Loading audit events…</td></tr></tbody></table></div></section>
+      </div>
+
+      <footer class="footer"><span>REDRO SERVER <span class="footer-dot">•</span> CONTROL PLANE</span><span id="footer-time">—</span></footer>
+    </section>
+  </div>
+
+  <div id="detail-overlay" class="overlay" hidden>
+    <button class="overlay-backdrop" data-close-detail aria-label="Close node details"></button>
+    <aside class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div class="detail-header"><div><p class="eyebrow">NODE DETAILS</p><h2 id="detail-title">Server node</h2></div><button class="icon-button close-button" data-close-detail aria-label="Close details">×</button></div>
+      <div id="detail-content"><div class="empty-state">Loading node details…</div></div>
+    </aside>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
