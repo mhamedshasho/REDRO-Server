@@ -50,3 +50,8 @@
 ## Release gates
 
 No production release until security review, clean installation, upgrade, rollback, backup restoration, reconnect, power-loss recovery and long-duration workload tests pass on supported Windows versions.
+
+
+## Telemetry milestone update
+
+The Windows agent now sends its collected host snapshot with each signed heartbeat. The control plane verifies the telemetry digest as part of the ECDSA signature, validates basic metric ranges and collection sizes, and stores the latest snapshot per node in SQLite. An authenticated `GET /api/v1/nodes/{nodeId}` endpoint exposes node status and latest telemetry. This is a latest-value store only; historical time-series retention, alerting, customer tenancy and dashboard visualization remain future work.
