@@ -189,13 +189,13 @@ static bool TryGetSafeUpstream(string? value, out Uri upstream)
     return true;
 }
 
-static HashSet<string> GetConnectionTokens(IHeaderDictionary headers) =>
+static HashSet<string> GetRequestConnectionTokens(IHeaderDictionary headers) =>
     headers.TryGetValue("Connection", out var values)
         ? values.SelectMany(value => (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
             .Select(value => value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase)
         : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-static HashSet<string> GetConnectionTokens(System.Net.Http.Headers.HttpHeaders headers) =>
+static HashSet<string> GetResponseConnectionTokens(System.Net.Http.Headers.HttpHeaders headers) =>
     headers.TryGetValues("Connection", out var values)
         ? values.SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries))
             .Select(value => value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase)
@@ -221,7 +221,7 @@ static void CopyRequestHeaders(
     IHeaderDictionary source,
     System.Net.Http.Headers.HttpRequestHeaders destination)
 {
-    var connectionTokens = GetConnectionTokens(source);
+    var connectionTokens = GetRequestConnectionTokens(source);
     foreach (var header in source)
     {
         if (IsHopByHop(header.Key, connectionTokens) ||
@@ -240,7 +240,7 @@ static void CopyContentHeaders(
     IHeaderDictionary source,
     System.Net.Http.Headers.HttpContentHeaders destination)
 {
-    var connectionTokens = GetConnectionTokens(source);
+    var connectionTokens = GetRequestConnectionTokens(source);
     foreach (var header in source)
     {
         if (header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
@@ -258,7 +258,7 @@ static void CopyResponseHeaders(
     System.Net.Http.Headers.HttpHeaders source,
     IHeaderDictionary destination)
 {
-    var connectionTokens = GetConnectionTokens(source);
+    var connectionTokens = GetResponseConnectionTokens(source);
     foreach (var header in source)
     {
         if (IsHopByHop(header.Key, connectionTokens) ||
