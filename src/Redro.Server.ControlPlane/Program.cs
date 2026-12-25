@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.RateLimiting;
 using Redro.Server.ControlPlane.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,8 +11,21 @@ var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("enrollment", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 
 var app = builder.Build();
+app.UseRateLimiter();
 var repository = app.Services.GetRequiredService<NodeRepository>();
 await repository.InitializeAsync();
 
@@ -29,6 +43,11 @@ app.MapPost("/api/v1/enrollment/challenge", async (
     NodeRepository nodeRepository,
     CancellationToken cancellationToken) =>
 {
+    if (!context.Request.IsHttps)
+    {
+        return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
+    }
+
     if (!HasValidBootstrapToken(context, enrollmentToken))
     {
         return Results.Unauthorized();
@@ -63,7 +82,7 @@ app.MapPost("/api/v1/enrollment/challenge", async (
     {
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
-});
+}).RequireRateLimiting("enrollment");
 
 app.MapPost("/api/v1/enrollment/complete", async (
     EnrollmentCompleteRequest request,
@@ -133,16 +152,7 @@ app.MapPost("/api/v1/enrollment/complete", async (
         CryptographicOperations.ZeroMemory(signature);
         CryptographicOperations.ZeroMemory(pending.Challenge);
     }
-});
-
-app.MapGet("/api/v1/nodes", async (NodeRepository nodeRepository, CancellationToken cancellationToken) =>
-{
-    // This endpoint is intentionally loopback-only until the dashboard authentication
-    // and administrator RBAC layer is implemented.
-    return Results.Problem(
-        title: "Administrator authentication is not configured",
-        statusCode: StatusCodes.Status501NotImplemented);
-});
+}).RequireRateLimiting("enrollment");
 
 app.Run();
 
@@ -182,4 +192,4 @@ public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyP
 public sealed record EnrollmentChallengeResponse(string ChallengeId, string ChallengeBase64, DateTimeOffset ExpiresAtUtc);
 public sealed record EnrollmentCompleteRequest(string ChallengeId, string SignatureBase64);
 
-public partial class Program;
+public partial class Program { }
