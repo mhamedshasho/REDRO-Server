@@ -1,2 +1,82 @@
-# REDRO-Server
-Universal Windows Server Management Platform
+# REDRO Server
+
+**A Windows-first, self-hosted server management platform for developers and businesses.**
+
+REDRO Server turns supported Windows 10 and Windows 11 PCs into manageable server nodes. Customers use a simple dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
+
+> **Project status:** Early development. This repository currently contains the initial architecture and Windows agent foundation. It is not production-ready and must not be exposed to the public internet.
+
+## Product principles
+
+- **Self-hosted first:** customer workloads and data remain on customer-controlled machines.
+- **No REDRO usage quotas:** no artificial limits on projects, users, databases, API calls or runtime. Actual capacity is determined by hardware, network conditions and configured safety controls.
+- **Optional paid infrastructure:** external VPS, relay, domains, backup storage, email and SMS providers may be used, but are not mandatory.
+- **Dashboard-first operations:** customers should not need a command line for routine tasks.
+- **IT-controlled advanced operations:** privileged actions require explicit authorization, audit records and safe recovery procedures.
+- **Recoverable by design:** automatic service recovery, verified backups, clear incidents and documented manual recovery.
+- **Open integration:** prefer maintained open-source components and audit each dependency's license, security posture and support status.
+
+## Supported hosts
+
+- Windows 11 (primary target).
+- Windows 10 22H2, subject to edition, patch level and security assessment.
+- Windows 7 and Linux are outside the initial scope.
+
+Windows 10 standard support ended on October 14, 2025. Production deployments must assess available Extended Security Updates or another supported security arrangement. An unpatched host must not be represented as secure.
+
+## Planned capabilities
+
+1. Windows Server Agent running as a Windows Service.
+2. Hardware, disk, service and network health monitoring.
+3. Secure enrollment and encrypted remote management.
+4. Central dashboard for multiple customer nodes.
+5. Customer and IT-administrator permission separation.
+6. PostgreSQL-based backend services, authentication, REST, realtime and object storage.
+7. Application deployment and lifecycle management.
+8. Server Doctor diagnostics, approved repair actions and incident reporting.
+9. Automated backups, restore testing and disaster recovery.
+10. Offline-aware dashboard behavior and reconnect handling.
+
+## Repository layout
+
+```text
+src/
+  Redro.Server.Agent/       Windows service agent
+docs/
+  ARCHITECTURE.md
+  SECURITY.md
+  ROADMAP.md
+.github/
+  workflows/
+```
+
+## Development
+
+Prerequisites:
+- Windows 10 22H2 or Windows 11.
+- .NET 10 SDK.
+- PowerShell 7 or Windows PowerShell 5.1.
+
+Build:
+
+```powershell
+dotnet restore .\REDRO.Server.sln
+dotnet build .\REDRO.Server.sln --configuration Release
+dotnet test .\REDRO.Server.sln --configuration Release
+```
+
+Run the agent interactively during development:
+
+```powershell
+dotnet run --project .\src\Redro.Server.Agent
+```
+
+The initial agent is a monitoring foundation only. It does not yet expose a remote control API, execute remote commands, install databases, or perform automatic repairs.
+
+## Safety
+
+Do not publish secrets, customer data, private keys, access tokens, database credentials or real server addresses in this repository. Do not expose management interfaces directly to the public internet. Remote administration must use authenticated, encrypted, least-privilege channels with audit logging.
+
+## License
+
+A repository license has not yet been selected. Third-party components will retain their own licenses. Do not assume this project grants redistribution or commercial-use rights until a project license is added.
