@@ -182,10 +182,21 @@ static bool HasValidBootstrapToken(HttpContext context, string? configuredToken)
 
 static bool IsValidP256PublicKey(string pem)
 {
+    // ImportFromPem also accepts private-key PEMs. Only accept the public
+    // SubjectPublicKeyInfo format so a caller cannot accidentally persist a
+    // private key in the node registry.
+    var normalized = pem.Trim();
+    if (!normalized.StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal) ||
+        !normalized.EndsWith("-----END PUBLIC KEY-----", StringComparison.Ordinal) ||
+        normalized.Contains("PRIVATE KEY", StringComparison.Ordinal))
+    {
+        return false;
+    }
+
     try
     {
         using var key = ECDsa.Create();
-        key.ImportFromPem(pem);
+        key.ImportFromPem(normalized);
         return key.KeySize == 256;
     }
     catch (CryptographicException)
