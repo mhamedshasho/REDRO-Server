@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Redro.Server.Agent", "src\R
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Redro.Server.Agent.Tests", "tests\Redro.Server.Agent.Tests\Redro.Server.Agent.Tests.csproj", "{8C3D7E21-4A3A-4E16-AB91-0A4E2C7F8B33}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Redro.Server.ControlPlane", "src\Redro.Server.ControlPlane\Redro.Server.ControlPlane.csproj", "{2D48A0D1-62F9-4C3E-91A4-6B6A0DCE2E11}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,5 +22,9 @@ Global
 		{8C3D7E21-4A3A-4E16-AB91-0A4E2C7F8B33}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8C3D7E21-4A3A-4E16-AB91-0A4E2C7F8B33}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8C3D7E21-4A3A-4E16-AB91-0A4E2C7F8B33}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2D48A0D1-62F9-4C3E-91A4-6B6A0DCE2E11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2D48A0D1-62F9-4C3E-91A4-6B6A0DCE2E11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2D48A0D1-62F9-4C3E-91A4-6B6A0DCE2E11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2D48A0D1-62F9-4C3E-91A4-6B6A0DCE2E11}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
