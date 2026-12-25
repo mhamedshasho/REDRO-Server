@@ -73,7 +73,7 @@ Audit history is available to Owner and Admin roles:
 
 - `GET /api/v1/admin/audit?limit=100`
 
-Login successes/failures, logout, bootstrap owner creation, account creation and account disabling are recorded in SQLite. Audit history currently has no retention/export UI and the application does not yet support MFA or complete session revocation.
+Login successes/failures, logout, bootstrap owner creation, account creation and account disabling are recorded in SQLite. Audit history currently has no retention/export UI and the application does not yet support MFA or password recovery. Cookie principals are revalidated against the SQLite account record on each request, so disabling an account or changing its role invalidates its existing cookie on the next request.
 
 ## Device enrollment
 
