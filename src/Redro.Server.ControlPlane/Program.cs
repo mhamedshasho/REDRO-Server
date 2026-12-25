@@ -66,11 +66,6 @@ app.MapPost("/api/v1/enrollment/challenge", async (
         return Results.BadRequest(new { error = "invalid_public_key" });
     }
 
-    if (await nodeRepository.ExistsAsync(request.NodeId, cancellationToken))
-    {
-        return Results.Conflict(new { error = "node_already_enrolled" });
-    }
-
     try
     {
         var challenge = challengeStore.Create(request.NodeId, request.PublicKeyPem, DateTimeOffset.UtcNow);
@@ -133,15 +128,15 @@ app.MapPost("/api/v1/enrollment/complete", async (
 
         try
         {
-            await nodeRepository.AddAsync(
+            var enrolled = await nodeRepository.EnsureEnrolledAsync(
                 pending.NodeId,
                 pending.PublicKeyPem,
                 DateTimeOffset.UtcNow,
                 cancellationToken);
-        }
-        catch (Microsoft.Data.Sqlite.SqliteException exception) when (exception.SqliteErrorCode == 19)
-        {
-            return Results.Conflict(new { error = "node_already_enrolled" });
+            if (!enrolled)
+            {
+                return Results.Conflict(new { error = "node_identity_mismatch" });
+            }
         }
 
         return Results.Created($"/api/v1/nodes/{pending.NodeId}", new
@@ -213,7 +208,7 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
     try
     {
         var signedPayload = Encoding.UTF8.GetBytes(
-            $"{nodeId}\\n{request.TimestampUnixSeconds}\\n{request.Nonce}");
+            $"{nodeId}|{request.TimestampUnixSeconds}|{request.Nonce}");
         using var publicKey = ECDsa.Create();
         publicKey.ImportFromPem(publicKeyPem);
         if (!publicKey.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256))
