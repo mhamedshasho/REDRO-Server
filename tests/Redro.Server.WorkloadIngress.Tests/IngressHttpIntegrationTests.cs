@@ -4,7 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Xunit;
 
 [CollectionDefinition("Ingress integration tests", DisableParallelization = true)]
-public sealed class IngressIntegrationCollection;
+public sealed class IngressIntegrationCollection { }
 
 [Collection("Ingress integration tests")]
 public sealed class IngressHttpIntegrationTests : IDisposable
@@ -48,7 +48,8 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         using var response = await client.PostAsync("/s/test-site", new StringContent("blocked"));
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
-        Assert.Equal("GET, HEAD, OPTIONS", response.Headers.Allow.Single());
+        Assert.True(response.Headers.TryGetValues("Allow", out var allow));
+        Assert.Equal("GET, HEAD, OPTIONS", allow!.Single());
     }
 
     [Fact]
