@@ -27,11 +27,12 @@
 - Dashboard availability independent from local workloads.
 
 ## Milestone 3 — Customer and IT dashboards
-- Multiple node overview.
-- Customer-safe status and routine controls.
-- Separate IT administrator console.
-- Role-based access, MFA and audit log.
-- Incident and support workflow.
+- [x] Initial authenticated node overview with status and latest CPU, memory, storage and network telemetry.
+- [x] Responsive dashboard shell with sign-in, node details and automatic refresh.
+- [x] Owner/Admin audit log view.
+- [ ] Customer-safe status and routine controls.
+- [ ] Separate IT administrator console and user management UI.
+- [ ] MFA and incident/support workflow.
 
 ## Milestone 4 — Workload services
 - PostgreSQL deployment and administration.
@@ -55,3 +56,8 @@ No production release until security review, clean installation, upgrade, rollba
 ## Telemetry milestone update
 
 The Windows agent now sends its collected host snapshot with each signed heartbeat. The control plane verifies the telemetry digest as part of the ECDSA signature, validates basic metric ranges and collection sizes, and stores the latest snapshot per node in SQLite. An authenticated `GET /api/v1/nodes/{nodeId}` endpoint exposes node status and latest telemetry. This is a latest-value store only; historical time-series retention, alerting, customer tenancy and dashboard visualization remain future work.
+
+
+## Dashboard milestone update
+
+The control plane now serves a responsive browser dashboard from its own origin. The dashboard uses the existing secure cookie session and antiforgery token flow, displays fleet counts and latest node telemetry, supports node detail inspection, and provides an audit-log view for Owner/Admin roles. Dashboard JavaScript syntax is checked in CI. The browser UI does not expose enrollment secrets or private node keys. It requires HTTPS because the management API and authentication cookies enforce secure transport.
