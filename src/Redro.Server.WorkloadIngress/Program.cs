@@ -41,26 +41,44 @@ foreach (var site in configuredIngress.Sites.Where(site => site.Enabled))
     }
 }
 
-var configuredSiteSlugs = configuredIngress.Sites
-    .Where(site => site.Enabled)
-    .Select(site => site.Slug)
-    .ToHashSet(StringComparer.Ordinal);
-var permitLimitPerSite = builder.Configuration.GetValue("Ingress:RateLimitPerSite", 120);
-if (permitLimitPerSite is < 1 or > 10000)
+var configuredRateLimit = builder.Configuration.GetValue("Ingress:RateLimitPerSite", 120);
+if (configuredRateLimit is < 1 or > 10000)
 {
     throw new InvalidOperationException("Ingress:RateLimitPerSite must be between 1 and 10000.");
 }
 
 var perSiteLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-    RateLimitPartition.GetFixedWindowLimiter(
-        IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs),
+{
+    // Read options from the active request scope. This also keeps the limiter
+    // aligned with configuration providers applied before the host is built.
+    var currentSites = context.RequestServices
+        .GetRequiredService<IOptionsMonitor<IngressOptions>>()
+        .CurrentValue.Sites;
+    var currentSiteSlugs = currentSites
+        .Where(site => site.Enabled)
+        .Select(site => site.Slug)
+        .ToHashSet(StringComparer.Ordinal);
+    var currentLimit = context.RequestServices
+        .GetRequiredService<IConfiguration>()
+        .GetValue("Ingress:RateLimitPerSite", 120);
+    if (currentLimit is < 1 or > 10000)
+    {
+        throw new InvalidOperationException("Ingress:RateLimitPerSite must be between 1 and 10000.");
+    }
+
+    var partitionKey = IngressRateLimitPolicy.GetPartitionKey(
+        context.Request.Path.Value,
+        currentSiteSlugs);
+    return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey,
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = permitLimitPerSite,
+            PermitLimit = currentLimit,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
-        }));
+        });
+});
 builder.Services.AddHttpClient("workload-upstream", client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
@@ -85,7 +103,13 @@ app.Use(async (context, next) =>
     }
     finally
     {
-        var siteKey = IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs);
+        var currentSiteSlugs = context.RequestServices
+            .GetRequiredService<IOptionsMonitor<IngressOptions>>()
+            .CurrentValue.Sites
+            .Where(site => site.Enabled)
+            .Select(site => site.Slug)
+            .ToHashSet(StringComparer.Ordinal);
+        var siteKey = IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, currentSiteSlugs);
         app.Logger.LogInformation(
             "Ingress request completed: Site={SiteKey} Method={Method} StatusCode={StatusCode} ElapsedMs={ElapsedMs}",
             siteKey,
