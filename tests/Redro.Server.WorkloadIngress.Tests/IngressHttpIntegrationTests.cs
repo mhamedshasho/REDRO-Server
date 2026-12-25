@@ -153,7 +153,7 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
-        using var content = new StringContent("{\\"message\\":\\"hello\\"}", System.Text.Encoding.UTF8, "application/json");
+        using var content = new StringContent("""{"message":"hello"}""", System.Text.Encoding.UTF8, "application/json");
 
         using var response = await client.PostAsync("/s/test-site/submit", content);
 
@@ -161,7 +161,7 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("", document.RootElement.GetProperty("authorization").GetString());
         Assert.Equal("application/json; charset=utf-8", document.RootElement.GetProperty("contentType").GetString());
-        Assert.Equal("{\\"message\\":\\"hello\\"}", document.RootElement.GetProperty("body").GetString());
+        Assert.Equal("""{"message":"hello"}""", document.RootElement.GetProperty("body").GetString());
     }
 
     private static WebApplicationFactory<Program> CreateFactory(string accessMode, string upstreamBaseUrl = "http://127.0.0.1:65534") =>
