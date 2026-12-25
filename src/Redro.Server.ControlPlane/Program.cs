@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -306,6 +307,41 @@ app.MapGet("/api/v1/nodes", async (
     });
 }).RequireAuthorization().RequireRateLimiting("admin");
 
+app.MapGet("/api/v1/nodes/{nodeId}", async (
+    string nodeId,
+    NodeRepository nodeRepository,
+    CancellationToken cancellationToken) =>
+{
+    if (!Guid.TryParseExact(nodeId, "N", out _))
+    {
+        return Results.BadRequest(new { error = "invalid_node_id" });
+    }
+
+    var nodes = await nodeRepository.ListAsync(cancellationToken);
+    var node = nodes.FirstOrDefault(item => item.NodeId == nodeId);
+    if (node is null)
+    {
+        return Results.NotFound();
+    }
+
+    var telemetry = await nodeRepository.GetTelemetryAsync(nodeId, cancellationToken);
+    var now = DateTimeOffset.UtcNow;
+    var status = node.LastSeenUtc is null
+        ? "never_connected"
+        : now - node.LastSeenUtc <= TimeSpan.FromSeconds(90)
+            ? "online"
+            : "offline";
+
+    return Results.Ok(new
+    {
+        node.NodeId,
+        node.EnrolledAtUtc,
+        node.LastSeenUtc,
+        status,
+        telemetry
+    });
+}).RequireAuthorization().RequireRateLimiting("admin");
+
 app.MapGet("/api/v1/admin/users", async (
     AdminAccountRepository accountRepository,
     CancellationToken cancellationToken) =>
@@ -541,7 +577,9 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
         string.IsNullOrWhiteSpace(request.Nonce) ||
         request.Nonce.Length is < 32 or > 96 ||
         string.IsNullOrWhiteSpace(request.SignatureBase64) ||
-        request.SignatureBase64.Length > 1024)
+        request.SignatureBase64.Length > 1024 ||
+        request.Telemetry is null ||
+        !IsValidTelemetry(request.Telemetry, DateTimeOffset.UtcNow))
     {
         return Results.BadRequest(new { error = "invalid_heartbeat" });
     }
@@ -580,8 +618,13 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
 
     try
     {
+        var telemetryJson = JsonSerializer.SerializeToUtf8Bytes(
+            request.Telemetry,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var telemetryHash = Convert.ToHexString(SHA256.HashData(telemetryJson));
+        CryptographicOperations.ZeroMemory(telemetryJson);
         var signedPayload = Encoding.UTF8.GetBytes(
-            $"{nodeId}|{request.TimestampUnixSeconds}|{request.Nonce}");
+            $"{nodeId}|{request.TimestampUnixSeconds}|{request.Nonce}|{telemetryHash}");
         using var publicKey = ECDsa.Create();
         publicKey.ImportFromPem(publicKeyPem);
         if (!publicKey.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256))
@@ -601,6 +644,7 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
         }
 
         await nodeRepository.UpdateHeartbeatAsync(nodeId, now, cancellationToken);
+        await nodeRepository.SaveTelemetryAsync(nodeId, request.Telemetry, now, cancellationToken);
         return Results.Ok(new { nodeId, status = "online", receivedAtUtc = now });
     }
     catch (CryptographicException)
@@ -614,6 +658,48 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
 }).RequireRateLimiting("heartbeat");
 
 app.Run();
+
+static bool IsValidTelemetry(NodeTelemetrySnapshot telemetry, DateTimeOffset now)
+{
+    if (telemetry.CapturedAtUtc > now.AddMinutes(2) ||
+        telemetry.CapturedAtUtc < now.AddMinutes(-10) ||
+        string.IsNullOrWhiteSpace(telemetry.MachineName) ||
+        telemetry.MachineName.Length > 128 ||
+        string.IsNullOrWhiteSpace(telemetry.OperatingSystem) ||
+        telemetry.OperatingSystem.Length > 128 ||
+        telemetry.OperatingSystemVersion.Length > 128 ||
+        telemetry.AgentVersion.Length > 64 ||
+        telemetry.UptimeSeconds < 0 ||
+        telemetry.Disks is null || telemetry.Disks.Count > 64 ||
+        telemetry.Networks is null || telemetry.Networks.Count > 64)
+    {
+        return false;
+    }
+
+    if (telemetry.CpuUsagePercent is < 0 or > 100 ||
+        telemetry.MemoryUsagePercent is < 0 or > 100 ||
+        telemetry.TotalMemoryBytes is < 0 ||
+        telemetry.AvailableMemoryBytes is < 0 ||
+        (telemetry.TotalMemoryBytes.HasValue &&
+         telemetry.AvailableMemoryBytes > telemetry.TotalMemoryBytes))
+    {
+        return false;
+    }
+
+    if (telemetry.Disks.Any(disk =>
+            string.IsNullOrWhiteSpace(disk.Name) || disk.Name.Length > 128 ||
+            disk.Format.Length > 32 || disk.TotalBytes < 0 ||
+            disk.AvailableBytes < 0 || disk.AvailableBytes > disk.TotalBytes))
+    {
+        return false;
+    }
+
+    return !telemetry.Networks.Any(network =>
+        string.IsNullOrWhiteSpace(network.Name) || network.Name.Length > 128 ||
+        network.NetworkInterfaceType.Length > 64 ||
+        network.SpeedBitsPerSecond < -1 ||
+        network.BytesReceived < 0 || network.BytesSent < 0);
+}
 
 static bool HasValidBootstrapToken(HttpContext context, string? configuredToken)
 {
@@ -664,7 +750,11 @@ public sealed record AdminCreateUserRequest(string Username, string Password, st
 public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyPem);
 public sealed record EnrollmentChallengeResponse(string ChallengeId, string ChallengeBase64, DateTimeOffset ExpiresAtUtc);
 public sealed record EnrollmentCompleteRequest(string ChallengeId, string SignatureBase64);
-public sealed record HeartbeatRequest(long TimestampUnixSeconds, string Nonce, string SignatureBase64);
+public sealed record HeartbeatRequest(
+    long TimestampUnixSeconds,
+    string Nonce,
+    NodeTelemetrySnapshot Telemetry,
+    string SignatureBase64);
 public sealed record NodeOverviewResponse(
     string NodeId,
     DateTimeOffset EnrolledAtUtc,
