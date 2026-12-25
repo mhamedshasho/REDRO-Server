@@ -27,3 +27,6 @@ jobs:
 
       - name: Build
         run: dotnet build .\REDRO.Server.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test .\REDRO.Server.sln --configuration Release --no-build
