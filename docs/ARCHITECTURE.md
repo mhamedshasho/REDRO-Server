@@ -45,3 +45,12 @@ Windows 11 is the primary target. Windows 10 22H2 is a compatibility target only
 - Store secrets using Windows-protected storage and avoid logging credentials.
 - Sign releases and verify installer/update signatures.
 - Updates must support staged rollout and rollback.
+
+
+## Workload Ingress and REDRO Connect
+
+The Control Plane remains an administrative surface. Public application traffic must use the separate `Redro.Server.WorkloadIngress` process, which binds only to an explicit loopback IP and routes only configured site slugs to loopback IP-literal upstreams. It does not route to the Control Plane, databases, arbitrary LAN hosts, or arbitrary ports.
+
+The ingress is an early prototype with local JSON configuration. It does not yet include dashboard-managed sites, public tunnel lifecycle management, per-site authentication/rate limits, production observability, or WebSocket validation. Public exposure is not production-ready.
+
+See [REDRO Connect remote access](REDRO-CONNECT-REMOTE-ACCESS.md) and [Workload Ingress setup](WORKLOAD-INGRESS.md).
