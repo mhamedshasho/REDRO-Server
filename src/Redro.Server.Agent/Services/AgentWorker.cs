@@ -40,7 +40,7 @@ public sealed class AgentWorker(
                 if (controlPlaneClient.IsConfigured &&
                     DateTimeOffset.UtcNow >= nextControlPlaneAttemptUtc)
                 {
-                    var connected = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
+                    var connected = await controlPlaneClient.SendHeartbeatAsync(snapshot, stoppingToken);
 
                     if (!connected && !enrolled)
                     {
