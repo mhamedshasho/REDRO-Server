@@ -8,6 +8,10 @@ public sealed record HealthSnapshot(
     string AgentVersion,
     TimeSpan Uptime,
     bool IsElevated,
+    double? CpuUsagePercent,
+    double? MemoryUsagePercent,
+    long? TotalMemoryBytes,
+    long? AvailableMemoryBytes,
     IReadOnlyList<DiskHealth> Disks,
     IReadOnlyList<NetworkHealth> Networks);
 
@@ -21,4 +25,6 @@ public sealed record NetworkHealth(
     string Name,
     string NetworkInterfaceType,
     bool IsOperational,
-    long SpeedBitsPerSecond);
+    long SpeedBitsPerSecond,
+    long BytesReceived,
+    long BytesSent);
