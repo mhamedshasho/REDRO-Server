@@ -107,7 +107,9 @@ public sealed class NodeRepositoryTests
             var repository = new NodeRepository(databasePath);
             await repository.InitializeAsync();
             var nodeId = Guid.NewGuid().ToString("N");
+            var neverConnectedNodeId = Guid.NewGuid().ToString("N");
             await repository.AddAsync(nodeId, "private-registry-key", DateTimeOffset.UtcNow);
+            await repository.AddAsync(neverConnectedNodeId, "another-private-key", DateTimeOffset.UtcNow);
 
             var snapshot = new NodeTelemetrySnapshot(
                 DateTimeOffset.UtcNow,
@@ -126,10 +128,15 @@ public sealed class NodeRepositoryTests
             await repository.SaveTelemetryAsync(nodeId, snapshot, DateTimeOffset.UtcNow);
 
             var records = await repository.ListDashboardAsync();
-            var record = Assert.Single(records);
-            Assert.Equal(nodeId, record.NodeId);
+            Assert.Equal(2, records.Count);
+
+            var record = Assert.Single(records.Where(item => item.NodeId == nodeId));
             Assert.NotNull(record.Telemetry);
             Assert.Equal("DASHBOARD-NODE", record.Telemetry.Snapshot.MachineName);
+
+            var neverConnected = Assert.Single(records.Where(item => item.NodeId == neverConnectedNodeId));
+            Assert.Null(neverConnected.Telemetry);
+            Assert.Null(neverConnected.LastSeenUtc);
         }
         finally
         {
