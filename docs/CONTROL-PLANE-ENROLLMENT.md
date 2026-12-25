@@ -129,6 +129,22 @@ An already-enrolled agent first attempts a signed heartbeat using its node key. 
 
 Process-scoped variables in an interactive PowerShell window are not inherited by an already-running Windows service. Configure service environment securely through deployment and restart the service. Machine-level environment variables are readable by local administrators and are a development-stage configuration approach, not a hardened production secret store.
 
+## Signed health telemetry
+
+Every agent heartbeat includes a health snapshot. The agent serializes the snapshot using the web JSON defaults, hashes the serialized bytes with SHA-256, and signs this canonical message with its node private key:
+
+`{nodeId}|{timestampUnixSeconds}|{nonce}|{uppercase-hex-sha256-of-telemetry-json}`
+
+The API deserializes the telemetry contract, reserializes it using the same JSON defaults, verifies the digest as part of the ECDSA signature, and rejects stale snapshots, invalid ranges, oversized interface/disk collections and malformed values. Heartbeats update last-seen status and replace the node's latest telemetry row in SQLite. The API does not accept unsigned metrics.
+
+Telemetry fields include machine name, Windows/OS identity, agent version, uptime, elevation state, CPU and memory percentages, total/available memory, disk capacity/free space and network-interface counters. CPU and memory values may be null when the platform collector cannot obtain them.
+
+## Node detail
+
+`GET /api/v1/nodes/{nodeId}`
+
+Requires an authenticated administrator cookie. Returns the node's enrollment/last-seen status and the most recently stored telemetry snapshot, including the server receive timestamp. A node with no heartbeat yet returns a null telemetry value.
+
 ## Node overview
 
 `GET /api/v1/nodes`
