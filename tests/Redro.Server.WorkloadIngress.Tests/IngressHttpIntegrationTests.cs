@@ -127,6 +127,43 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         Assert.Equal("/ping", document.RootElement.GetProperty("path").GetString());
     }
 
+    [Fact]
+    public async Task ProtectedApiForwardsPostBodyAndContentTypeWithoutLeakingIngressToken()
+    {
+        var upstreamBuilder = WebApplication.CreateBuilder();
+        upstreamBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var upstream = upstreamBuilder.Build();
+        upstream.MapPost("/submit", async (HttpContext context) =>
+        {
+            using var reader = new StreamReader(context.Request.Body);
+            return Results.Json(new
+            {
+                authorization = context.Request.Headers.Authorization.ToString(),
+                contentType = context.Request.ContentType,
+                body = await reader.ReadToEndAsync()
+            });
+        });
+        await upstream.StartAsync();
+
+        var addresses = upstream.Services.GetRequiredService<IServer>()
+            .Features.Get<IServerAddressesFeature>()!;
+        var upstreamAddress = addresses.Addresses.Single();
+
+        using var factory = CreateFactory("ProtectedApi", upstreamAddress);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+        using var content = new StringContent("{\\"message\\":\\"hello\\"}", System.Text.Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync("/s/test-site/submit", content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("", document.RootElement.GetProperty("authorization").GetString());
+        Assert.Equal("application/json; charset=utf-8", document.RootElement.GetProperty("contentType").GetString());
+        Assert.Equal("{\\"message\\":\\"hello\\"}", document.RootElement.GetProperty("body").GetString());
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(string accessMode, string upstreamBaseUrl = "http://127.0.0.1:65534") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) =>
