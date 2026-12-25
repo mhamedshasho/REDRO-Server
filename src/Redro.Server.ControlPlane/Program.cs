@@ -37,6 +37,41 @@ app.MapGet("/healthz", () => Results.Ok(new
     utc = DateTimeOffset.UtcNow
 }));
 
+app.MapGet("/api/v1/nodes", async (
+    HttpContext context,
+    NodeRepository nodeRepository,
+    CancellationToken cancellationToken) =>
+{
+    if (!context.Request.IsHttps)
+    {
+        return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
+    }
+
+    if (!HasValidAdminToken(context, builder.Configuration["REDRO_ADMIN_TOKEN"]))
+    {
+        return Results.Unauthorized();
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var nodes = await nodeRepository.ListAsync(cancellationToken);
+    var response = nodes.Select(node => new NodeOverviewResponse(
+        node.NodeId,
+        node.EnrolledAtUtc,
+        node.LastSeenUtc,
+        node.LastSeenUtc is null
+            ? "never_connected"
+            : now - node.LastSeenUtc <= TimeSpan.FromSeconds(90)
+                ? "online"
+                : "offline"));
+
+    return Results.Ok(new
+    {
+        generatedAtUtc = now,
+        total = nodes.Count,
+        nodes = response
+    });
+});
+
 app.MapPost("/api/v1/enrollment/challenge", async (
     EnrollmentChallengeRequest request,
     HttpContext context,
@@ -257,6 +292,25 @@ static bool HasValidBootstrapToken(HttpContext context, string? configuredToken)
     return CryptographicOperations.FixedTimeEquals(expectedHash, suppliedHash);
 }
 
+ 
+static bool HasValidAdminToken(HttpContext context, string? configuredToken)
+{
+    if (string.IsNullOrWhiteSpace(configuredToken) || configuredToken.Length < 32)
+    {
+        return false;
+    }
+
+    var suppliedToken = context.Request.Headers["X-REDRO-Admin-Token"].ToString();
+    if (string.IsNullOrEmpty(suppliedToken) || suppliedToken.Length > 512)
+    {
+        return false;
+    }
+
+    var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(configuredToken));
+    var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedToken));
+    return CryptographicOperations.FixedTimeEquals(expectedHash, suppliedHash);
+}
+
 static bool IsValidP256PublicKey(string pem)
 {
     // ImportFromPem also accepts private-key PEMs. Only accept the public
@@ -286,5 +340,10 @@ public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyP
 public sealed record EnrollmentChallengeResponse(string ChallengeId, string ChallengeBase64, DateTimeOffset ExpiresAtUtc);
 public sealed record EnrollmentCompleteRequest(string ChallengeId, string SignatureBase64);
 public sealed record HeartbeatRequest(long TimestampUnixSeconds, string Nonce, string SignatureBase64);
+public sealed record NodeOverviewResponse(
+    string NodeId,
+    DateTimeOffset EnrolledAtUtc,
+    DateTimeOffset? LastSeenUtc,
+    string Status);
 
 public partial class Program { }
