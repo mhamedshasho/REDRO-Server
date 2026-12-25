@@ -65,6 +65,7 @@ public sealed class NodeRepositoryTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);
