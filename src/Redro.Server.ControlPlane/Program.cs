@@ -11,7 +11,6 @@ var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
-builder.Services.AddSingleton<HeartbeatReplayGuard>();
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("enrollment", httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -213,7 +212,6 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
     HeartbeatRequest request,
     HttpContext context,
     NodeRepository nodeRepository,
-    HeartbeatReplayGuard replayGuard,
     CancellationToken cancellationToken) =>
 {
     if (!context.Request.IsHttps)
@@ -274,7 +272,13 @@ app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
             return Results.Unauthorized();
         }
 
-        if (!replayGuard.TryAccept(nodeId, request.Nonce, now))
+        var nonceAccepted = await nodeRepository.TryConsumeHeartbeatNonceAsync(
+            nodeId,
+            request.Nonce,
+            now.AddMinutes(3),
+            now,
+            cancellationToken);
+        if (!nonceAccepted)
         {
             return Results.Unauthorized();
         }
