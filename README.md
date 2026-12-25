@@ -4,7 +4,7 @@
 
 REDRO Server turns supported Windows 10 and Windows 11 PCs into manageable server nodes. Customers use a simple dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
 
-> **Project status:** Early development. The repository includes a Windows monitoring agent, persistent node identity, HTTPS enrollment API, signed heartbeat endpoint and SQLite node registry. It is not production-ready and must not be exposed to the public internet.
+> **Project status:** Early development. The repository includes a Windows monitoring agent, persistent node identity, HTTPS enrollment API, signed heartbeat endpoint, SQLite node registry, and an initial cookie-based administrator authentication and role system. It is not production-ready and must not be exposed to the public internet.
 
 ## Product principles
 
@@ -28,14 +28,15 @@ Windows 10 standard support ended on October 14, 2025. Production deployments mu
 
 1. Windows Server Agent running as a Windows Service.
 2. Hardware, disk, service and network health monitoring.
-3. Secure device enrollment and signed node heartbeats (initial implementation); dashboard authentication and remote management remain in development.
-4. Central dashboard for multiple customer nodes.
-5. Customer and IT-administrator permission separation.
-6. PostgreSQL-based backend services, authentication, REST, realtime and object storage.
-7. Application deployment and lifecycle management.
-8. Server Doctor diagnostics, approved repair actions and incident reporting.
-9. Automated backups, restore testing and disaster recovery.
-10. Offline-aware dashboard behavior and reconnect handling.
+3. Secure device enrollment and signed node heartbeats (initial implementation).
+4. Cookie-based administrator login, bootstrap owner provisioning, role checks and audit events (initial implementation; MFA and session revocation remain outstanding).
+5. Central dashboard for multiple customer nodes.
+6. Customer and IT-administrator permission separation.
+7. PostgreSQL-based backend services, REST, realtime and object storage.
+8. Application deployment and lifecycle management.
+9. Server Doctor diagnostics, approved repair actions and incident reporting.
+10. Automated backups, restore testing and disaster recovery.
+11. Offline-aware dashboard behavior and reconnect handling.
 
 ## Repository layout
 
@@ -75,7 +76,7 @@ Run the agent interactively during development:
 dotnet run --project .\src\Redro.Server.Agent
 ```
 
-The agent collects local health, creates a persistent Windows-protected node identity, attempts signed heartbeat authentication and enrolls with a bootstrap token when it is not yet registered. The control plane verifies one-time enrollment challenges and signed heartbeats, persists node identity and last-seen status in SQLite, and exposes a rate-limited HTTPS-only node overview endpoint protected by a temporary administrator secret. Full user authentication, RBAC, MFA, audit logging, remote control, database installation and automatic repairs are not yet implemented.
+The agent collects local health, creates a persistent Windows-protected node identity, attempts signed heartbeat authentication and enrolls with a bootstrap token when it is not yet registered. The control plane verifies one-time enrollment challenges and signed heartbeats, persists node identity and last-seen status in SQLite, and exposes an authenticated node overview API. Initial administrator authentication uses secure cookies, a bootstrap Owner account, PBKDF2 password hashing through ASP.NET Core Identity's password hasher, Owner/Admin/Operator/Viewer roles, and SQLite audit events. MFA, full session revocation, customer accounts, browser dashboard, remote control, database installation and automatic repairs are not yet implemented.
 
 ## Safety
 
