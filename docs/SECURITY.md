@@ -12,6 +12,9 @@ REDRO Server manages business infrastructure. Security controls are release requ
 - MFA for privileged accounts.
 - Audit records for login, enrollment, configuration changes, remote actions, backup and restore.
 - Least-privilege Windows service identity.
+- Node signing keys are protected with Windows DPAPI machine scope and stored under `%ProgramData%\\REDRO\\Server Agent`.
+- The node identity directory ACL grants access only to SYSTEM, local Administrors and the LocalService agent account.
+- Existing identity data that cannot be decrypted or parsed must fail closed; never silently generate a replacement identity.
 - Secrets protected with Windows DPAPI or an appropriate OS-backed secret store.
 - Signed installers and updates, integrity verification and rollback.
 - Dependency and license inventory, vulnerability scanning and timely patching.
