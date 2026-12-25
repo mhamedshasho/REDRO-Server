@@ -104,7 +104,7 @@ public sealed class ControlPlaneClient(
         return true;
     }
 
-    public async Task<bool> SendHeartbeatAsync(Models.HealthSnapshot snapshot, CancellationToken cancellationToken)
+    public async Task<bool> SendHeartbeatAsync(Redro.Server.Agent.Models.HealthSnapshot snapshot, CancellationToken cancellationToken)
     {
         if (!IsConfigured)
         {
