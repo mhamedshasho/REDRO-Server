@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,6 +34,19 @@ var app = builder.Build();
 
 app.Use(async (context, next) =>
 {
+    const long maxBodyBytes = 25 * 1024 * 1024;
+    var bodySize = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+    if (bodySize is { IsReadOnly: false })
+    {
+        bodySize.MaxRequestBodySize = maxBodyBytes;
+    }
+
+    if (context.Request.ContentLength > maxBodyBytes)
+    {
+        context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+        return;
+    }
+
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -57,8 +71,6 @@ app.Map("/{**catchAll}", async (
     var segments = context.Request.Path.Value?
         .Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
-    // Public workload routes have one explicit namespace. The admin Control
-    // Plane, databases, and arbitrary local ports are never routable here.
     if (segments.Length < 2 || !string.Equals(segments[0], "s", StringComparison.Ordinal))
     {
         return Results.NotFound(new { error = "site_route_not_found" });
@@ -77,9 +89,16 @@ app.Map("/{**catchAll}", async (
         return Results.NotFound(new { error = "site_not_found_or_disabled" });
     }
 
+    if (context.Request.Method is not ("GET" or "HEAD" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS"))
+    {
+        context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+        context.Response.Headers.Allow = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
+        return Results.Empty;
+    }
+
     var relativePath = string.Join('/', segments.Skip(2));
     if (relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
-        .Any(part => part is "." or ".." || part.Contains('\')))
+        .Any(part => part is "." or ".." || part.Contains('\\')))
     {
         return Results.BadRequest(new { error = "invalid_path" });
     }
@@ -92,10 +111,7 @@ app.Map("/{**catchAll}", async (
         return Results.BadRequest(new { error = "invalid_upstream_path" });
     }
 
-    using var outbound = new HttpRequestMessage(
-        new HttpMethod(context.Request.Method),
-        targetUri);
-
+    using var outbound = new HttpRequestMessage(new HttpMethod(context.Request.Method), targetUri);
     if (context.Request.ContentLength is > 0 ||
         context.Request.Headers.ContainsKey("Transfer-Encoding"))
     {
@@ -112,6 +128,14 @@ app.Map("/{**catchAll}", async (
 
         context.Response.StatusCode = (int)response.StatusCode;
         CopyResponseHeaders(response.Headers, context.Response.Headers);
+
+        if (response.Headers.Location is { IsAbsoluteUri: true } location &&
+            string.Equals(location.Host, upstreamBase.Host, StringComparison.OrdinalIgnoreCase) &&
+            location.Port == upstreamBase.Port)
+        {
+            context.Response.Headers.Location = $"/s/{slug}{location.PathAndQuery}";
+        }
+
         if (response.Content is not null)
         {
             CopyResponseHeaders(response.Content.Headers, context.Response.Headers);
@@ -165,24 +189,50 @@ static bool TryGetSafeUpstream(string? value, out Uri upstream)
     return true;
 }
 
+static HashSet<string> GetConnectionTokens(IHeaderDictionary headers) =>
+    headers.TryGetValue("Connection", out var values)
+        ? values.SelectMany(value => (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .Select(value => value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+        : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+static HashSet<string> GetConnectionTokens(System.Net.Http.Headers.HttpHeaders headers) =>
+    headers.TryGetValues("Connection", out var values)
+        ? values.SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .Select(value => value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+        : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+static bool IsUntrustedForwardingHeader(string name) =>
+    name.Equals("Forwarded", StringComparison.OrdinalIgnoreCase) ||
+    name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase);
+
+static bool IsHopByHop(string name, HashSet<string> connectionTokens) =>
+    connectionTokens.Contains(name) ||
+    name.Equals("Connection", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Keep-Alive", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Proxy-Authenticate", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("TE", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Trailer", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase);
+
 static void CopyRequestHeaders(
     IHeaderDictionary source,
     System.Net.Http.Headers.HttpRequestHeaders destination)
 {
+    var connectionTokens = GetConnectionTokens(source);
     foreach (var header in source)
     {
-        if (IsHopByHop(header.Key) ||
+        if (IsHopByHop(header.Key, connectionTokens) ||
+            IsUntrustedForwardingHeader(header.Key) ||
             header.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-            header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-            header.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
+            header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
         {
             continue;
         }
 
-        if (!destination.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
-        {
-            // Headers that are valid only as content headers are copied below.
-        }
+        destination.TryAddWithoutValidation(header.Key, header.Value.ToArray());
     }
 }
 
@@ -190,11 +240,12 @@ static void CopyContentHeaders(
     IHeaderDictionary source,
     System.Net.Http.Headers.HttpContentHeaders destination)
 {
+    var connectionTokens = GetConnectionTokens(source);
     foreach (var header in source)
     {
         if (header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-            header.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) ||
-            IsHopByHop(header.Key))
+            IsHopByHop(header.Key, connectionTokens) ||
+            IsUntrustedForwardingHeader(header.Key))
         {
             continue;
         }
@@ -207,9 +258,10 @@ static void CopyResponseHeaders(
     System.Net.Http.Headers.HttpHeaders source,
     IHeaderDictionary destination)
 {
+    var connectionTokens = GetConnectionTokens(source);
     foreach (var header in source)
     {
-        if (IsHopByHop(header.Key) ||
+        if (IsHopByHop(header.Key, connectionTokens) ||
             header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
         {
             continue;
@@ -218,16 +270,6 @@ static void CopyResponseHeaders(
         destination[header.Key] = header.Value.ToArray();
     }
 }
-
-static bool IsHopByHop(string name) =>
-    name.Equals("Connection", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Keep-Alive", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Proxy-Authenticate", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("TE", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Trailer", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) ||
-    name.Equals("Upgrade", StringComparison.OrdinalIgnoreCase);
 
 sealed class IngressOptions
 {
