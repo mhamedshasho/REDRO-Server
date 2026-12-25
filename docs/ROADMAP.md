@@ -14,7 +14,10 @@
 - No inbound remote command interface.
 
 ## Milestone 2 — Secure enrollment and connectivity
-- Device identity and revocation.
+- [x] Persistent Windows node identity and protected signing key.
+- [x] HTTPS enrollment API with one-time challenge proof and SQLite node registry.
+- [ ] Agent-side enrollment client and bootstrap-secret provisioning.
+- [ ] Per-node credential rotation and revocation.
 - Outbound-only mutually authenticated connection.
 - Reconnect with exponential backoff and jitter.
 - Offline telemetry queue with retention limits.
