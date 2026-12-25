@@ -88,4 +88,4 @@ The public relay should be able to reach only the dedicated ingress port. It mus
 
 ## Implementation status
 
-This document defines the architecture and security boundary. The current repository does not yet contain a Workload Ingress, tunnel lifecycle manager, provider credential flow, public site router, or a production-ready Remote Access UI. Do not claim that remote hosting is implemented until those components are built, tested, and reviewed.
+This document defines the architecture and security boundary. The repository now contains an early Workload Ingress prototype that binds to loopback and forwards enabled site slugs to explicitly configured loopback IP-literal upstreams. It is not a production public gateway. A dashboard-managed site registry, tunnel lifecycle manager, provider credential flow, per-site authentication/rate limits, public access UI, and security review are still missing. Do not claim that remote hosting is implemented until those components are built, tested, and reviewed.
