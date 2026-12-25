@@ -159,6 +159,7 @@ app.MapPost("/api/v1/enrollment/complete", async (
 app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
     string nodeId,
     HeartbeatRequest request,
+    HttpContext context,
     NodeRepository nodeRepository,
     HeartbeatReplayGuard replayGuard,
     CancellationToken cancellationToken) =>
