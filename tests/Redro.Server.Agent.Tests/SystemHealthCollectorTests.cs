@@ -71,7 +71,7 @@ public sealed class SystemHealthCollectorTests
         }
 
         Assert.True(snapshot.TotalMemoryBytes > 0);
-        Assert.InRange(snapshot.AvailableMemoryBytes.Value, 0, snapshot.TotalMemoryBytes.Value);
-        Assert.InRange(snapshot.MemoryUsagePercent!.Value, 0, 100);
+        Assert.InRange(snapshot.AvailableMemoryBytes.Value, 0L, snapshot.TotalMemoryBytes.Value);
+        Assert.InRange(snapshot.MemoryUsagePercent!.Value, 0u, 100u);
     }
 }
