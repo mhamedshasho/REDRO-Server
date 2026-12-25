@@ -6,6 +6,14 @@ Workload Ingress is a separate HTTP process for explicitly published websites an
 
 It does not expose the admin dashboard, database, Windows services, arbitrary LAN hosts, or arbitrary ports.
 
+## Host prerequisites
+
+- Windows 11 is the primary supported host; Windows 10 22H2 is compatibility-only and must remain security-patched.
+- Install the .NET 10 ASP.NET Core Runtime to run the current framework-dependent build. Install the .NET 10 SDK instead if you will build or test from source; the SDK includes the runtime.
+- No separate SQLite installation is needed for the current Control Plane. Workload Ingress itself has no database dependency.
+- PowerShell 7 or Windows PowerShell 5.1 is used by administration scripts. Node.js and Docker are not required to run Workload Ingress.
+- Self-contained Windows publishing and a signed end-user installer are planned but are not available yet.
+
 ## Build and run
 
 From the repository root on a machine with the .NET 10 SDK:
