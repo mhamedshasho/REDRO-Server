@@ -1,0 +1,43 @@
+# REDRO Server Architecture
+
+## Scope of the first milestone
+
+The first milestone is a Windows service that starts reliably, gathers local health information and writes structured logs. It is deliberately not a remote administration endpoint.
+
+## Runtime boundaries
+
+- **Windows Agent:** .NET Worker Service installed as a Windows Service. Runs under a dedicated low-privilege service identity where practical.
+- **Control plane (future):** central dashboard and API. It must not be required for local workloads to keep running.
+- **Node services (future):** separately managed database, storage, application and monitoring components.
+- **IT operations (future):** authenticated, audited, narrowly scoped operations. No unrestricted public PowerShell endpoint.
+
+## Offline and recovery behavior
+
+1. Local services start independently of the central dashboard.
+2. The agent records local health even while the internet is unavailable.
+3. Remote telemetry is queued with bounded disk usage and retried with exponential backoff and jitter.
+4. When connectivity returns, the agent reconnects and reports current health plus relevant incident history.
+5. A powered-off computer cannot receive remote commands. Automatic recovery after power restoration depends on BIOS/UEFI AC-power recovery, supported hardware and Windows startup configuration. Wake-on-LAN requires a reachable network path or another always-on device.
+6. If the dashboard/control plane is unavailable, the local server must continue hosting workloads.
+
+## Windows support
+
+Windows 11 is the primary target. Windows 10 22H2 is a compatibility target only when the host is appropriately patched and its security support status is acceptable. Windows 7 and Linux are excluded from the initial product.
+
+## Technology decisions
+
+- .NET 10 LTS for the Windows agent.
+- Microsoft.Extensions.Hosting.WindowsServices for Windows Service integration.
+- Windows-native APIs for host metrics and service lifecycle.
+- Docker/container tooling is optional and must be validated per Windows edition; the product must not assume Docker Desktop is a production server runtime.
+- PostgreSQL and Supabase components are evaluated as separately deployed services, not embedded into the agent.
+- Remote networking must use an audited encrypted overlay or mutually authenticated TLS design.
+
+## Security boundaries
+
+- Never accept arbitrary shell commands from an unauthenticated network.
+- Separate customer operations from IT administrator operations.
+- Require explicit authorization, least privilege and audit events for privileged actions.
+- Store secrets using Windows-protected storage and avoid logging credentials.
+- Sign releases and verify installer/update signatures.
+- Updates must support staged rollout and rollback.
