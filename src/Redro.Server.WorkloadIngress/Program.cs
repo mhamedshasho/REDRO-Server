@@ -327,3 +327,5 @@ sealed class IngressSite
     public string AccessMode { get; set; } = IngressAccessPolicy.PublicReadOnly;
     public string AccessTokenEnvironmentVariable { get; set; } = string.Empty;
 }
+
+public partial class Program { }
