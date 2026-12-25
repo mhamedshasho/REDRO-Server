@@ -70,7 +70,7 @@ All routes are disabled by default in the sample configuration. Change the slug 
 
 ## Automated safety tests
 
-The solution includes `Redro.Server.WorkloadIngress.Tests`, covering site-slug validation, upstream restrictions, access modes, allowed HTTP methods, and bearer-token validation (loopback IP only, HTTP only, non-privileged ports, and no credentials, query, fragment, or base path). Run all tests with:
+The solution includes `Redro.Server.WorkloadIngress.Tests`, covering site-slug validation, upstream restrictions, access modes, allowed HTTP methods, and bearer-token validation (loopback IP only, HTTP only, non-privileged ports, and no credentials, query, fragment, or base path). HTTP integration tests exercise the health route, unknown-site handling, read-only method rejection, protected-route authentication, and a real local upstream round-trip that verifies the ingress bearer token is not forwarded. Run all tests with:
 
 ```powershell
 dotnet test .\REDRO.Server.sln -c Release
