@@ -17,10 +17,12 @@
 ## Milestone 2 — Secure enrollment and connectivity
 - [x] Persistent Windows node identity and protected signing key.
 - [x] HTTPS enrollment API with one-time challenge proof and SQLite node registry.
-- [ ] Agent-side enrollment client and bootstrap-secret provisioning.
+- [x] Agent-side enrollment client and bootstrap-secret configuration.
+- [x] Signed heartbeat every 30 seconds with timestamp freshness and replay checks.
+- [ ] Verify agent enrollment and heartbeat end-to-end on real Windows hosts.
 - [ ] Per-node credential rotation and revocation.
-- Outbound-only mutually authenticated connection.
-- Reconnect with exponential backoff and jitter.
+- [x] HTTPS outbound enrollment and signed heartbeat requests.
+- [ ] Reconnect with exponential backoff and jitter.
 - Offline telemetry queue with retention limits.
 - Dashboard availability independent from local workloads.
 
