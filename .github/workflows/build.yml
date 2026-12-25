@@ -47,6 +47,14 @@ jobs:
             Write-Host "Validated $($script.Name)"
           }
 
+      - name: Set up Node.js for dashboard validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate dashboard JavaScript
+        run: node --check .\\src\\Redro.Server.ControlPlane\\wwwroot\\app.js
+
       - name: Restore
         run: dotnet restore .\REDRO.Server.sln
 
