@@ -65,11 +65,29 @@ Body:
 
 The node signs the decoded challenge with its DPAPI-protected private key. The server verifies the signature against the public key submitted with the challenge, consumes the challenge once, and stores the node ID and public key in SQLite.
 
+## Configure the Windows Agent
+
+Set these machine-level environment variables before starting the Windows service:
+
+- `REDRO_CONTROL_PLANE_URL`: HTTPS origin of the control plane, for example `https://control.example.com` (do not include an API path).
+- `REDRO_ENROLLMENT_TOKEN`: the same bootstrap secret configured on the control plane.
+
+The agent requests a fresh challenge at startup, proves possession of its DPAPI-protected node key, then sends a signed heartbeat every 30 seconds. A failed enrollment or heartbeat does not stop local monitoring; the worker retries on its next cycle.
+
+Example for a temporary development session (not a production secret-storage method):
+
+```powershell
+$env:REDRO_CONTROL_PLANE_URL = "https://control.example.com"
+$env:REDRO_ENROLLMENT_TOKEN = "<bootstrap-secret>"
+```
+
+For a Windows Service, process-scoped variables in an interactive PowerShell window are not inherited by the already-running service. Configure service environment securely through your deployment process and restart the service. Avoid putting the bootstrap token in scripts, command-line arguments, source control, or logs. Machine-level environment variables are readable by local administrators and should be treated as a development-stage configuration approach, not a hardened production secret store.
+
 ## Current limitations
 
-- The agent does not yet call these endpoints automatically; client-side enrollment and secure heartbeat are the next integration step.
-- The bootstrap token is a deployment-level enrollment gate. It is not a replacement for per-node authentication.
+- The agent now performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
+- The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication and should be rotated after the provisioning window.
 - Node listing and administrator APIs are intentionally absent until dashboard authentication, RBAC and audit logging exist.
-- Challenge state is in memory. Restarting the control plane invalidates outstanding challenges, which is safe; devices can request new ones.
+- Challenge state and heartbeat replay nonces are in memory. Restarting the control plane invalidates pending challenges and clears replay history; heartbeat timestamps are also checked against a two-minute window.
 - The SQLite file and its parent directory must be protected by Windows ACLs and included in a tested backup policy.
 - Enrollment must be performed over HTTPS. Do not disable this check for production.
