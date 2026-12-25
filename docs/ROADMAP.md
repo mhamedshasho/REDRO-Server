@@ -1,0 +1,46 @@
+# Development Roadmap
+
+## Milestone 0 — Repository and build foundation
+- [x] Define Windows-only initial scope.
+- [x] Document product principles and security baseline.
+- [ ] Add agent solution and CI build.
+- [ ] Add unit tests and release packaging.
+
+## Milestone 1 — Local Windows Agent
+- Windows Service lifecycle.
+- Hardware, disk, OS and network health collection.
+- Structured local logs and bounded diagnostic history.
+- Health reporting and service self-monitoring.
+- No inbound remote command interface.
+
+## Milestone 2 — Secure enrollment and connectivity
+- Device identity and revocation.
+- Outbound-only mutually authenticated connection.
+- Reconnect with exponential backoff and jitter.
+- Offline telemetry queue with retention limits.
+- Dashboard availability independent from local workloads.
+
+## Milestone 3 — Customer and IT dashboards
+- Multiple node overview.
+- Customer-safe status and routine controls.
+- Separate IT administrator console.
+- Role-based access, MFA and audit log.
+- Incident and support workflow.
+
+## Milestone 4 — Workload services
+- PostgreSQL deployment and administration.
+- Authentication, REST and realtime components.
+- Object storage.
+- Application deployment and environment management.
+- Backup, restore and restore verification.
+
+## Milestone 5 — Server Doctor and reliability
+- Diagnostics and actionable explanations.
+- Safe, allow-listed repair procedures.
+- Approval gates for destructive actions.
+- Recovery after Windows reboot and power restoration.
+- UPS and Wake-on-LAN integration where hardware supports them.
+
+## Release gates
+
+No production release until security review, clean installation, upgrade, rollback, backup restoration, reconnect, power-loss recovery and long-duration workload tests pass on supported Windows versions.
