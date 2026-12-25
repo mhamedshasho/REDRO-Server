@@ -12,6 +12,7 @@ if (OperatingSystem.IsWindows())
     });
 }
 
+builder.Services.AddSingleton<NodeIdentityService>();
 builder.Services.AddSingleton<SystemHealthCollector>();
 builder.Services.AddHostedService<AgentWorker>();
 
