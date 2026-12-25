@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { user: null, nodes: [], currentView: "overview", refreshTimer: null, toastTimer: null };
-const views = ["overview", "nodes", "audit"];
+const views = ["overview", "nodes", "audit", "users"];
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -42,6 +42,7 @@ function showApp(user) {
   $("#user-role").textContent = user.role || "User";
   $("#user-avatar").textContent = (user.username || "R").slice(0, 1).toUpperCase();
   $("#audit-nav").hidden = !["Owner", "Admin"].includes(user.role);
+  $("#users-nav").hidden = user.role !== "Owner";
   navigate("overview");
   refreshDashboard();
   clearInterval(state.refreshTimer);
@@ -93,11 +94,11 @@ $("#logout-button").addEventListener("click", async () => {
 });
 
 function navigate(view) {
-  if (!views.includes(view) || (view === "audit" && !["Owner", "Admin"].includes(state.user?.role))) return;
+  if (!views.includes(view) || (view === "audit" && !["Owner", "Admin"].includes(state.user?.role)) || (view === "users" && state.user?.role !== "Owner")) return;
   state.currentView = view;
   views.forEach((name) => { $(`#${name}-view`).hidden = name !== view; });
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
-  const title = view === "overview" ? "Overview" : view === "nodes" ? "Server nodes" : "Audit log";
+  const title = view === "overview" ? "Overview" : view === "nodes" ? "Server nodes" : view === "audit" ? "Audit log" : "Admin users";
   $("#page-title").textContent = title;
   $("#page-breadcrumb").textContent = title;
   if (view === "audit") loadAudit();
@@ -110,6 +111,8 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-close-detail]")) closeDetails();
   const node = event.target.closest("[data-node-id]");
   if (node) openDetails(node.dataset.nodeId);
+  const disable = event.target.closest("[data-disable-user]");
+  if (disable) disableUser(disable.dataset.disableUser, disable.dataset.username);
 });
 $("#refresh-button").addEventListener("click", refreshDashboard);
 $("#node-search").addEventListener("input", renderNodes);
@@ -210,6 +213,65 @@ async function loadAudit() {
     $("#audit-rows").innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(error.message)}</td></tr>`;
   }
 }
+
+$("#create-user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = $("#user-form-message");
+  message.hidden = true;
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  button.textContent = "Creating…";
+  try {
+    const headers = await csrfHeaders();
+    await api("/api/v1/admin/users", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        username: $("#new-username").value.trim(),
+        password: $("#new-password").value,
+        role: $("#new-role").value
+      })
+    });
+    event.currentTarget.reset();
+    toast("Administrator account created");
+    await loadUsers();
+  } catch (error) {
+    message.textContent = error.message;
+    message.hidden = false;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Create account";
+  }
+});
+
+async function loadUsers() {
+  $("#user-rows").innerHTML = '<tr><td colspan="5" class="empty-state">Loading accounts…</td></tr>';
+  try {
+    const accounts = await api("/api/v1/admin/users");
+    $("#user-rows").innerHTML = accounts.map((account) => `<tr>
+      <td><div class="node-cell"><span class="avatar">${escapeHtml(account.username.slice(0, 1).toUpperCase())}</span><span><span class="node-name">${escapeHtml(account.username)}</span><span class="node-sub">${escapeHtml(account.userId.slice(0, 8))}</span></span></div></td>
+      <td>${escapeHtml(account.role)}</td>
+      <td><span class="account-status ${account.isEnabled ? "enabled" : "disabled"}">${account.isEnabled ? "Enabled" : "Disabled"}</span></td>
+      <td>${formatDate(account.createdAtUtc)}</td>
+      <td>${account.role === "Owner" || !account.isEnabled ? "—" : `<button class="disable-account" data-disable-user="${escapeHtml(account.userId)}" data-username="${escapeHtml(account.username)}">Disable</button>`}</td>
+    </tr>`).join("") || '<tr><td colspan="5" class="empty-state">No administrator accounts found.</td></tr>';
+  } catch (error) {
+    $("#user-rows").innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(error.message)}</td></tr>`;
+  }
+}
+
+async function disableUser(userId, username) {
+  if (!window.confirm(`Disable the account "${username}"? It will no longer be able to sign in.`)) return;
+  try {
+    const headers = await csrfHeaders();
+    await api(`/api/v1/admin/users/${encodeURIComponent(userId)}/disable`, { method: "POST", headers });
+    toast("Account disabled");
+    await loadUsers();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 
 function nodeCell(node) {
   const name = node.telemetry?.machineName || "Unidentified node";
