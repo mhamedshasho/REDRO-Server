@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -74,6 +75,7 @@ public sealed class NodeIdentityService : IDisposable
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private void CreateIdentity()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -99,6 +101,7 @@ public sealed class NodeIdentityService : IDisposable
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private void LoadExistingIdentity()
     {
         var json = File.ReadAllText(identityPath);
