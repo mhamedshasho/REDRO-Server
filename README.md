@@ -4,7 +4,7 @@
 
 REDRO Server turns supported Windows 10 and Windows 11 PCs into manageable server nodes. Customers use a simple dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
 
-> **Project status:** Early development. This repository currently contains the initial architecture and Windows agent foundation. It is not production-ready and must not be exposed to the public internet.
+> **Project status:** Early development. The repository includes a Windows monitoring agent, persistent node identity, HTTPS enrollment API, signed heartbeat endpoint and SQLite node registry. It is not production-ready and must not be exposed to the public internet.
 
 ## Product principles
 
@@ -28,7 +28,7 @@ Windows 10 standard support ended on October 14, 2025. Production deployments mu
 
 1. Windows Server Agent running as a Windows Service.
 2. Hardware, disk, service and network health monitoring.
-3. Secure device enrollment (initial challenge/proof API implemented); encrypted remote management is still in development.
+3. Secure device enrollment and signed node heartbeats (initial implementation); dashboard authentication and remote management remain in development.
 4. Central dashboard for multiple customer nodes.
 5. Customer and IT-administrator permission separation.
 6. PostgreSQL-based backend services, authentication, REST, realtime and object storage.
@@ -75,7 +75,7 @@ Run the agent interactively during development:
 dotnet run --project .\src\Redro.Server.Agent
 ```
 
-The agent currently collects local health and creates a persistent Windows-protected node identity. The control plane provides HTTPS-only bootstrap-token enrollment with one-time cryptographic challenge proof and SQLite persistence. The agent-side enrollment client, heartbeat channel, dashboard authentication, remote control, database installation and automatic repairs are not yet implemented.
+The agent collects local health, creates a persistent Windows-protected node identity, attempts signed heartbeat authentication and enrolls with a bootstrap token when it is not yet registered. The control plane verifies one-time enrollment challenges and signed heartbeats, then persists node identity and last-seen status in SQLite. Dashboard authentication, node listing APIs, remote control, database installation and automatic repairs are not yet implemented.
 
 ## Safety
 
