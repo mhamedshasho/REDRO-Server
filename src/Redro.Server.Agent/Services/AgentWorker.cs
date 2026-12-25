@@ -1,11 +1,11 @@
 using System.Text.Json;
-using Redro.Server.Agent.Services;
 
 namespace Redro.Server.Agent.Services;
 
 public sealed class AgentWorker(
     SystemHealthCollector healthCollector,
     NodeIdentityService identityService,
+    ControlPlaneClient controlPlaneClient,
     ILogger<AgentWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan ReportInterval = TimeSpan.FromSeconds(30);
@@ -19,6 +19,7 @@ public sealed class AgentWorker(
             Environment.MachineName,
             identity.NodeId);
 
+        var enrolled = false;
         using var timer = new PeriodicTimer(ReportInterval);
 
         do
@@ -29,11 +30,28 @@ public sealed class AgentWorker(
                 logger.LogInformation(
                     "Local health snapshot: {HealthSnapshot}",
                     JsonSerializer.Serialize(snapshot, JsonOptions));
+
+                if (controlPlaneClient.IsConfigured)
+                {
+                    if (!enrolled)
+                    {
+                        enrolled = await controlPlaneClient.EnrollAsync(stoppingToken);
+                    }
+
+                    if (enrolled)
+                    {
+                        enrolled = await controlPlaneClient.SendHeartbeatAsync(stoppingToken);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception exception)
             {
-                // A failed telemetry cycle must not terminate the Windows service.
-                logger.LogError(exception, "Health collection failed; the agent will retry");
+                // A failed telemetry or network cycle must not terminate the Windows service.
+                logger.LogError(exception, "Agent cycle failed; the service will retry");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
