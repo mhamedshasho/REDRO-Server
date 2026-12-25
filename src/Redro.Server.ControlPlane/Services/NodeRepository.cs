@@ -38,6 +38,16 @@ public sealed class NodeRepository(string databasePath)
                 LastSeenUtc TEXT NULL,
                 Status TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS HeartbeatNonces (
+                NodeId TEXT NOT NULL,
+                Nonce TEXT NOT NULL,
+                ExpiresAtUtc TEXT NOT NULL,
+                PRIMARY KEY (NodeId, Nonce)
+            );
+
+            CREATE INDEX IF NOT EXISTS IX_HeartbeatNonces_ExpiresAtUtc
+                ON HeartbeatNonces (ExpiresAtUtc);
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -101,6 +111,39 @@ public sealed class NodeRepository(string databasePath)
         command.CommandText = "SELECT PublicKeyPem FROM Nodes WHERE NodeId = $nodeId LIMIT 1;";
         command.Parameters.AddWithValue("$nodeId", nodeId);
         return await command.ExecuteScalarAsync(cancellationToken) as string;
+    }
+
+    public async Task<bool> TryConsumeHeartbeatNonceAsync(
+        string nodeId,
+        string nonce,
+        DateTimeOffset expiresAtUtc,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await using (var cleanup = connection.CreateCommand())
+        {
+            cleanup.Transaction = (SqliteTransaction)transaction;
+            cleanup.CommandText = "DELETE FROM HeartbeatNonces WHERE ExpiresAtUtc <= $nowUtc;";
+            cleanup.Parameters.AddWithValue("$nowUtc", nowUtc.ToUniversalTime().ToString("O"));
+            await cleanup.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var insert = connection.CreateCommand();
+        insert.Transaction = (SqliteTransaction)transaction;
+        insert.CommandText = """
+            INSERT OR IGNORE INTO HeartbeatNonces (NodeId, Nonce, ExpiresAtUtc)
+            VALUES ($nodeId, $nonce, $expiresAtUtc);
+            """;
+        insert.Parameters.AddWithValue("$nodeId", nodeId);
+        insert.Parameters.AddWithValue("$nonce", nonce);
+        insert.Parameters.AddWithValue("$expiresAtUtc", expiresAtUtc.ToUniversalTime().ToString("O"));
+        var inserted = await insert.ExecuteNonQueryAsync(cancellationToken) == 1;
+        await transaction.CommitAsync(cancellationToken);
+        return inserted;
     }
 
     public async Task<bool> UpdateHeartbeatAsync(
