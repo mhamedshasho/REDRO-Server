@@ -15,7 +15,7 @@ public static partial class IngressSafetyPolicy
         upstream = null!;
         if (!Uri.TryCreate(value, UriKind.Absolute, out var candidate) ||
             candidate.Scheme != Uri.UriSchemeHttp ||
-            !IPAddress.TryParse(candidate.Host, out var address) ||
+            !IPAddress.TryParse(candidate.Host.Trim('[', ']'), out var address) ||
             !IPAddress.IsLoopback(address) ||
             candidate.Port is < 1024 or > 65535 ||
             candidate.UserInfo.Length != 0 ||
