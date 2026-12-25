@@ -75,7 +75,7 @@ Run the agent interactively during development:
 dotnet run --project .\src\Redro.Server.Agent
 ```
 
-The agent collects local health, creates a persistent Windows-protected node identity, attempts signed heartbeat authentication and enrolls with a bootstrap token when it is not yet registered. The control plane verifies one-time enrollment challenges and signed heartbeats, then persists node identity and last-seen status in SQLite. Dashboard authentication, node listing APIs, remote control, database installation and automatic repairs are not yet implemented.
+The agent collects local health, creates a persistent Windows-protected node identity, attempts signed heartbeat authentication and enrolls with a bootstrap token when it is not yet registered. The control plane verifies one-time enrollment challenges and signed heartbeats, persists node identity and last-seen status in SQLite, and exposes a rate-limited HTTPS-only node overview endpoint protected by a temporary administrator secret. Full user authentication, RBAC, MFA, audit logging, remote control, database installation and automatic repairs are not yet implemented.
 
 ## Safety
 
