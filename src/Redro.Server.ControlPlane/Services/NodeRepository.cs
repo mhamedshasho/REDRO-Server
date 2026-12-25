@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Redro.Server.ControlPlane.Services;
 
-public sealed record RegisteredNode(
+public sealed record NodeDashboardRecord(\n    string NodeId,\n    DateTimeOffset EnrolledAtUtc,\n    DateTimeOffset? LastSeenUtc,\n    string Status,\n    StoredNodeTelemetry? Telemetry);\n\npublic sealed record RegisteredNode(
     string NodeId,
     string PublicKeyPem,
     DateTimeOffset EnrolledAtUtc,
@@ -227,6 +227,51 @@ public sealed class NodeRepository(string databasePath)
             nodeId,
             DateTimeOffset.Parse(reader.GetString(0)),
             snapshot);
+    }
+
+    public async Task<IReadOnlyList<NodeDashboardRecord>> ListDashboardAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var nodes = new List<NodeDashboardRecord>();
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT n.NodeId, n.EnrolledAtUtc, n.LastSeenUtc, n.Status,
+                   t.ReceivedAtUtc, t.SnapshotJson
+            FROM Nodes AS n
+            LEFT JOIN NodeTelemetry AS t ON t.NodeId = n.NodeId
+            ORDER BY n.EnrolledAtUtc DESC;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            StoredNodeTelemetry? telemetry = null;
+            if (!reader.IsDBNull(4) && !reader.IsDBNull(5))
+            {
+                var snapshot = JsonSerializer.Deserialize<NodeTelemetrySnapshot>(
+                    reader.GetString(5),
+                    jsonOptions);
+                if (snapshot is not null)
+                {
+                    telemetry = new StoredNodeTelemetry(
+                        reader.GetString(0),
+                        DateTimeOffset.Parse(reader.GetString(4)),
+                        snapshot);
+                }
+            }
+
+            nodes.Add(new NodeDashboardRecord(
+                reader.GetString(0),
+                DateTimeOffset.Parse(reader.GetString(1)),
+                reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2)),
+                reader.GetString(3),
+                telemetry));
+        }
+
+        return nodes;
     }
 
     public async Task<IReadOnlyList<RegisteredNode>> ListAsync(CancellationToken cancellationToken = default)
