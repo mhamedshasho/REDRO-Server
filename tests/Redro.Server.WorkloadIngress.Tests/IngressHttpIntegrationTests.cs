@@ -164,6 +164,34 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         Assert.Equal("""{"message":"hello"}""", document.RootElement.GetProperty("body").GetString());
     }
 
+    [Fact]
+    public async Task RateLimitIsIsolatedPerConfiguredSite()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Ingress:RateLimitPerSite"] = "1",
+                    ["Ingress:Sites:0:Slug"] = "first-site",
+                    ["Ingress:Sites:0:UpstreamBaseUrl"] = "http://127.0.0.1:65534",
+                    ["Ingress:Sites:0:Enabled"] = "true",
+                    ["Ingress:Sites:0:AccessMode"] = "PublicReadOnly",
+                    ["Ingress:Sites:1:Slug"] = "second-site",
+                    ["Ingress:Sites:1:UpstreamBaseUrl"] = "http://127.0.0.1:65534",
+                    ["Ingress:Sites:1:Enabled"] = "true",
+                    ["Ingress:Sites:1:AccessMode"] = "PublicReadOnly"
+                })));
+        using var client = factory.CreateClient();
+
+        using var firstRequest = await client.GetAsync("/s/first-site");
+        using var limitedRequest = await client.GetAsync("/s/first-site");
+        using var secondSiteRequest = await client.GetAsync("/s/second-site");
+
+        Assert.Equal(HttpStatusCode.BadGateway, firstRequest.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedRequest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadGateway, secondSiteRequest.StatusCode);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(string accessMode, string upstreamBaseUrl = "http://127.0.0.1:65534") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, configuration) =>
