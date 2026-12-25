@@ -17,15 +17,18 @@ public sealed class ControlPlaneClient(
 
     public bool IsConfigured =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) &&
-        uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Scheme == Uri.UriSchemeHttps;
+
+    private bool CanEnroll =>
+        IsConfigured &&
         !string.IsNullOrWhiteSpace(enrollmentToken) &&
         enrollmentToken.Length >= 32;
 
     public async Task<bool> EnrollAsync(CancellationToken cancellationToken)
     {
-        if (!IsConfigured)
+        if (!CanEnroll)
         {
-            logger.LogWarning("Control plane is not configured. Set REDRO_CONTROL_PLANE_URL and REDRO_ENROLLMENT_TOKEN.");
+            logger.LogWarning("Enrollment is not configured. Set a valid REDRO_CONTROL_PLANE_URL and REDRO_ENROLLMENT_TOKEN.");
             return false;
         }
 
