@@ -1,0 +1,99 @@
+using Microsoft.Data.Sqlite;
+
+namespace Redro.Server.ControlPlane.Services;
+
+public sealed record RegisteredNode(
+    string NodeId,
+    string PublicKeyPem,
+    DateTimeOffset EnrolledAtUtc,
+    DateTimeOffset? LastSeenUtc,
+    string Status);
+
+public sealed class NodeRepository(string databasePath)
+{
+    private readonly string connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = databasePath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Cache = SqliteCacheMode.Shared
+    }.ToString();
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS Nodes (
+                NodeId TEXT NOT NULL PRIMARY KEY,
+                PublicKeyPem TEXT NOT NULL,
+                EnrolledAtUtc TEXT NOT NULL,
+                LastSeenUtc TEXT NULL,
+                Status TEXT NOT NULL
+            );
+            """;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<bool> ExistsAsync(string nodeId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM Nodes WHERE NodeId = $nodeId LIMIT 1;";
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
+    }
+
+    public async Task AddAsync(
+        string nodeId,
+        string publicKeyPem,
+        DateTimeOffset enrolledAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Nodes (NodeId, PublicKeyPem, EnrolledAtUtc, LastSeenUtc, Status)
+            VALUES ($nodeId, $publicKeyPem, $enrolledAtUtc, NULL, 'enrolled');
+            """;
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        command.Parameters.AddWithValue("$publicKeyPem", publicKeyPem);
+        command.Parameters.AddWithValue("$enrolledAtUtc", enrolledAtUtc.ToUniversalTime().ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RegisteredNode>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var nodes = new List<RegisteredNode>();
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT NodeId, PublicKeyPem, EnrolledAtUtc, LastSeenUtc, Status
+            FROM Nodes
+            ORDER BY EnrolledAtUtc DESC;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            nodes.Add(new RegisteredNode(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2)),
+                reader.IsDBNull(3) ? null : DateTimeOffset.Parse(reader.GetString(3)),
+                reader.GetString(4)));
+        }
+
+        return nodes;
+    }
+}
