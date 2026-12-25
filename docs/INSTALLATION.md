@@ -1,6 +1,6 @@
 # Initial Windows Agent Installation
 
- > Development preview only. The agent can enroll with the Control Plane and report signed health telemetry. The dashboard is read-only for node monitoring; remote workload management is not implemented. Do not deploy it as a production server manager.
+> Development preview only. The agent can enroll with the Control Plane and report signed health telemetry. The dashboard is read-only for node monitoring; remote workload management is not implemented. Do not deploy it as a production server manager.
 
 ## Requirements
 
