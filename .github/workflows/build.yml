@@ -22,6 +22,31 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Validate PowerShell scripts
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem -Path .\scripts -Filter *.ps1 -File
+          if (-not $scripts) {
+            throw "No PowerShell installer scripts were found."
+          }
+
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $script.FullName,
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$($script.Name): $_" }
+              throw "PowerShell syntax validation failed."
+            }
+
+            Write-Host "Validated $($script.Name)"
+          }
+
       - name: Restore
         run: dotnet restore .\REDRO.Server.sln
 
