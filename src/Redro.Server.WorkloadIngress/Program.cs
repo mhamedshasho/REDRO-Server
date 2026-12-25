@@ -105,6 +105,7 @@ app.Use(async (context, next) =>
     }
 });
 
+app.UseRouting();
 app.UseRateLimiter();
 
 app.Use(async (context, next) =>
