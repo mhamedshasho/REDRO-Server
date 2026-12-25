@@ -40,6 +40,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 Copy-Item -Path (Join-Path (Split-Path -Parent $agentPath) "*") -Destination $installDirectory -Recurse -Force
 
+# The LocalService account needs read/execute access to the installed binaries.
+& icacls.exe $installDirectory /grant "NT AUTHORITY\LOCAL SERVICE:(OI)(CI)RX" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not grant the agent service read/execute access to its installation directory."
+}
+
 $installedAgentPath = Join-Path $installDirectory "Redro.Server.Agent.exe"
 if (-not (Test-Path -LiteralPath $installedAgentPath -PathType Leaf)) {
     throw "Agent copy failed. No Windows Service was created."
