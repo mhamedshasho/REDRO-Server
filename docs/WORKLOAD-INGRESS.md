@@ -35,7 +35,7 @@ Edit `src/Redro.Server.WorkloadIngress/appsettings.json` and configure a site en
 }
 ```
 
-The upstream application must already be running on that local port. Only IP-literal loopback addresses (`127.0.0.1` or `::1`) and non-privileged ports are accepted. Hostnames, external addresses, LAN addresses, HTTPS upstreams, embedded credentials, and upstream base paths are rejected.
+The upstream application must already be running on that local port. Site slugs must be 2–48 lowercase ASCII letters/digits with optional internal hyphens. Only IP-literal loopback addresses (`127.0.0.1` or `::1`) and non-privileged ports are accepted. Hostnames, external addresses, LAN addresses, HTTPS upstreams, embedded credentials, and upstream base paths are rejected.
 
 ### Access modes
 
