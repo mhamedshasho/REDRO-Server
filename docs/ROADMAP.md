@@ -3,13 +3,14 @@
 ## Milestone 0 — Repository and build foundation
 - [x] Define Windows-only initial scope.
 - [x] Document product principles and security baseline.
-- [ ] Add agent solution and CI build.
-- [ ] Add unit tests and release packaging.
+- [x] Add agent solution and CI build.
+- [x] Add unit tests.
+- [ ] Add signed release packaging.
 
 ## Milestone 1 — Local Windows Agent
-- Windows Service lifecycle.
-- Hardware, disk, OS and network health collection.
-- Structured local logs and bounded diagnostic history.
+- [x] Windows Service lifecycle foundation.
+- [x] Hardware, disk, OS and network health collection.
+- [ ] Structured local logs and bounded diagnostic history.
 - Health reporting and service self-monitoring.
 - No inbound remote command interface.
 
