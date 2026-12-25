@@ -61,3 +61,19 @@ The Windows agent now sends its collected host snapshot with each signed heartbe
 ## Dashboard milestone update
 
 The control plane now serves a responsive browser dashboard from its own origin. The dashboard uses the existing secure cookie session and antiforgery token flow, displays fleet counts and latest node telemetry, supports node detail inspection, and provides an audit-log view for Owner/Admin roles. Dashboard JavaScript syntax is checked in CI. The browser UI does not expose enrollment secrets or private node keys. It requires HTTPS because the management API and authentication cookies enforce secure transport.
+
+
+## Milestone 6 — REDRO Connect remote access (planned; not implemented)
+
+- [ ] Implement a separate loopback-only Workload Ingress; never expose the admin Control Plane or database ports.
+- [ ] Add site registry with validated slugs, host/path routing and explicit upstream allow-list.
+- [ ] Define a provider-neutral tunnel lifecycle interface (connect, status, disconnect, rotate credential).
+- [ ] Prototype Cloudflare Quick Tunnel for temporary developer demos only; label its generated hostname as ephemeral.
+- [ ] Add named-tunnel onboarding for customers who already have a domain/hostname configured with the provider.
+- [ ] Protect provider credentials with Windows DPAPI and restrictive ACLs; add rotation and revocation.
+- [ ] Add Owner-only dashboard controls, exposure confirmation, endpoint status and audit events.
+- [ ] Add public ingress authentication, per-site rate limits, upload/time limits, forwarded-header validation and access logs.
+- [ ] Test reconnect, provider outage, host reboot, credential revocation, path isolation and denial of access to local management ports.
+- [ ] Complete an external security review before any public beta.
+
+**Release constraint:** Remote Access remains disabled and must not be represented as available until the Workload Ingress and security gates above are complete. Quick Tunnel is not a permanent free-hostname solution. A REDRO-operated relay is a separate future project requiring funded public infrastructure.
