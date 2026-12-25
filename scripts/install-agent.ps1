@@ -31,11 +31,18 @@ if ($null -ne $existing) {
 $binaryPath = '"' + $agentPath + '"'
 New-Service -Name $serviceName -DisplayName $displayName -Description "Local monitoring agent for REDRO Server." -BinaryPathName $binaryPath -StartupType Automatic | Out-Null
 
+# Run with the low-privilege built-in LocalService identity, not LocalSystem.
+& sc.exe config $serviceName obj= "NT AUTHORITY\LocalService" password= "" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    & sc.exe delete $serviceName | Out-Null
+    throw "Could not assign the least-privilege LocalService identity."
+}
+
 # Restart the service after unexpected process failure. This cannot power on a switched-off PC.
 & sc.exe failure $serviceName reset= 86400 actions= restart/60000/restart/60000/restart/60000 | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Remove-Service -Name $serviceName -ErrorAction SilentlyContinue
-    throw "Could not configure Windows Service recovery actions."
+    & sc.exe delete $serviceName | Out-Null
+    throw "Could not configure Windows Service recovery actions. The partially installed service was scheduled for removal."
 }
 
 try {
