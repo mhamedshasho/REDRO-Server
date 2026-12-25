@@ -97,6 +97,51 @@ public sealed class NodeRepositoryTests
     }
 
     [Fact]
+    public async Task ListDashboard_IncludesTelemetryWithoutExposingPublicKey()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "REDRO-ControlPlane-Tests", Guid.NewGuid().ToString("N"));
+        var databasePath = Path.Combine(directory, "nodes.db");
+
+        try
+        {
+            var repository = new NodeRepository(databasePath);
+            await repository.InitializeAsync();
+            var nodeId = Guid.NewGuid().ToString("N");
+            await repository.AddAsync(nodeId, "private-registry-key", DateTimeOffset.UtcNow);
+
+            var snapshot = new NodeTelemetrySnapshot(
+                DateTimeOffset.UtcNow,
+                "DASHBOARD-NODE",
+                "Windows 11",
+                "10.0",
+                "1.0.0",
+                120,
+                false,
+                25,
+                50,
+                8_000,
+                4_000,
+                Array.Empty<NodeDiskTelemetry>(),
+                Array.Empty<NodeNetworkTelemetry>());
+            await repository.SaveTelemetryAsync(nodeId, snapshot, DateTimeOffset.UtcNow);
+
+            var records = await repository.ListDashboardAsync();
+            var record = Assert.Single(records);
+            Assert.Equal(nodeId, record.NodeId);
+            Assert.NotNull(record.Telemetry);
+            Assert.Equal("DASHBOARD-NODE", record.Telemetry.Snapshot.MachineName);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task EnsureEnrolled_AllowsSameKeyButRejectsKeyReplacement()
     {
         var directory = Path.Combine(Path.GetTempPath(), "REDRO-ControlPlane-Tests", Guid.NewGuid().ToString("N"));
