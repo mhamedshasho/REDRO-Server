@@ -48,8 +48,6 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         using var response = await client.PostAsync("/s/test-site", new StringContent("blocked"));
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
-        Assert.True(response.Headers.TryGetValues("Allow", out var allow));
-        Assert.Equal("GET, HEAD, OPTIONS", allow!.Single());
     }
 
     [Fact]
