@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -66,6 +67,15 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "__Host-REDRO.CSRF";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.Path = "/";
+});
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("enrollment", httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -179,13 +189,29 @@ app.MapGet("/healthz", () => Results.Ok(new
     utc = DateTimeOffset.UtcNow
 }));
 
+app.MapGet("/api/v1/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(context);
+    return Results.Ok(new { requestToken = tokens.RequestToken });
+});
+
 app.MapPost("/api/v1/auth/login", async (
     AdminLoginRequest request,
     HttpContext context,
+    IAntiforgery antiforgery,
     AdminAccountRepository accountRepository,
     IPasswordHasher<AdminAccount> passwordHasher,
     CancellationToken cancellationToken) =>
 {
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest(new { error = "csrf_validation_failed" });
+    }
+
     if (!context.Request.IsHttps)
     {
         return Results.StatusCode(StatusCodes.Status426UpgradeRequired);
@@ -261,9 +287,19 @@ app.MapPost("/api/v1/auth/login", async (
 
 app.MapPost("/api/v1/auth/logout", async (
     HttpContext context,
+    IAntiforgery antiforgery,
     AdminAccountRepository accountRepository,
     CancellationToken cancellationToken) =>
 {
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest(new { error = "csrf_validation_failed" });
+    }
+
     var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     await accountRepository.WriteAuditAsync(
@@ -360,10 +396,20 @@ app.MapGet("/api/v1/admin/users", async (
 app.MapPost("/api/v1/admin/users", async (
     AdminCreateUserRequest request,
     HttpContext context,
+    IAntiforgery antiforgery,
     AdminAccountRepository accountRepository,
     IPasswordHasher<AdminAccount> passwordHasher,
     CancellationToken cancellationToken) =>
 {
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest(new { error = "csrf_validation_failed" });
+    }
+
     if (string.IsNullOrWhiteSpace(request.Username) ||
         !Regex.IsMatch(request.Username, @"^[A-Za-z0-9._-]{3,32}$") ||
         string.IsNullOrEmpty(request.Password) ||
@@ -415,9 +461,19 @@ app.MapPost("/api/v1/admin/users", async (
 app.MapPost("/api/v1/admin/users/{userId}/disable", async (
     string userId,
     HttpContext context,
+    IAntiforgery antiforgery,
     AdminAccountRepository accountRepository,
     CancellationToken cancellationToken) =>
 {
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest(new { error = "csrf_validation_failed" });
+    }
+
     var disabled = await accountRepository.SetEnabledAsync(userId, false, cancellationToken);
     if (!disabled)
     {
