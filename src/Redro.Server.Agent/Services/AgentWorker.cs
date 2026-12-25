@@ -5,6 +5,7 @@ namespace Redro.Server.Agent.Services;
 
 public sealed class AgentWorker(
     SystemHealthCollector healthCollector,
+    NodeIdentityService identityService,
     ILogger<AgentWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan ReportInterval = TimeSpan.FromSeconds(30);
@@ -12,7 +13,11 @@ public sealed class AgentWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("REDRO Server Agent started on {MachineName}", Environment.MachineName);
+        var identity = identityService.GetIdentity();
+        logger.LogInformation(
+            "REDRO Server Agent started on {MachineName} with node identity {NodeId}",
+            Environment.MachineName,
+            identity.NodeId);
 
         using var timer = new PeriodicTimer(ReportInterval);
 
