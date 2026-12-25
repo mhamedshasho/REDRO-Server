@@ -25,7 +25,8 @@ Customer actions should be limited to safe, understandable operations such as vi
 ## Internet interruption
 
 - Local workloads must continue without the central dashboard when their local dependencies are healthy.
-- Agent reconnect attempts use exponential backoff with jitter.
+- Agent health collection continues on its 30-second local cadence while control-plane reconnect attempts are backed off.
+- Control-plane retry delay starts at approximately 30 seconds, doubles on consecutive failures, is capped at five minutes, and applies 20% jitter to reduce synchronized reconnect storms.
 - Telemetry is queued locally with a strict disk budget and retention policy.
 - Reconnection uploads current state first, then eligible incident summaries.
 - Never queue arbitrary remote shell commands for later execution.
