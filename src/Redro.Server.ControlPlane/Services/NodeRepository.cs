@@ -71,6 +71,28 @@ public sealed class NodeRepository(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<bool> EnsureEnrolledAsync(
+        string nodeId,
+        string publicKeyPem,
+        DateTimeOffset enrolledAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Nodes (NodeId, PublicKeyPem, EnrolledAtUtc, LastSeenUtc, Status)
+            VALUES ($nodeId, $publicKeyPem, $enrolledAtUtc, NULL, 'enrolled')
+            ON CONFLICT(NodeId) DO UPDATE SET
+                Status = CASE WHEN Nodes.PublicKeyPem = excluded.PublicKeyPem THEN Nodes.Status ELSE Nodes.Status END
+            WHERE Nodes.PublicKeyPem = excluded.PublicKeyPem;
+            """;
+        command.Parameters.AddWithValue("$nodeId", nodeId);
+        command.Parameters.AddWithValue("$publicKeyPem", publicKeyPem);
+        command.Parameters.AddWithValue("$enrolledAtUtc", enrolledAtUtc.ToUniversalTime().ToString("O"));
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<string?> GetPublicKeyAsync(string nodeId, CancellationToken cancellationToken = default)
     {
         await using var connection = new SqliteConnection(connectionString);
