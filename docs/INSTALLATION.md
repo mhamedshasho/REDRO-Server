@@ -1,6 +1,6 @@
 # Initial Windows Agent Installation
 
-> Development preview only. The first agent reports local health and does not connect to a dashboard or manage workloads remotely. Do not deploy it as a production server manager.
+ > Development preview only. The agent can enroll with the Control Plane and report signed health telemetry. The dashboard is read-only for node monitoring; remote workload management is not implemented. Do not deploy it as a production server manager.
 
 ## Requirements
 
@@ -45,9 +45,14 @@ From elevated PowerShell:
 
 The uninstall script removes the Windows Service but intentionally leaves published files and diagnostic data in place.
 
+## Control Plane dashboard
+
+When the Control Plane is running with HTTPS enabled and an initial Owner account has been created using `REDRO_BOOTSTRAP_ADMIN_USERNAME` and `REDRO_BOOTSTRAP_ADMIN_PASSWORD`, open the Control Plane base URL in a browser and sign in. The dashboard displays registered nodes, their latest telemetry and an administrator audit view. The dashboard uses secure, same-origin session cookies and requires HTTPS.
+
+The bootstrap Owner is created only when the administrator database is empty. Store bootstrap credentials in the host's protected deployment configuration, do not commit them to source control, and remove the bootstrap password from the runtime environment after the initial account has been created.
+
 ## Current limitations
 
-- No dashboard enrollment or remote connection yet.
 - No remote terminal or PowerShell execution.
 - No database or application installation.
 - No automatic power-on after power loss; configure firmware AC power recovery and consider a UPS.
