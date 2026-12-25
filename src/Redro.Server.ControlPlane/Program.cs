@@ -11,6 +11,7 @@ var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
+builder.Services.AddSingleton<HeartbeatReplayGuard>();
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("enrollment", httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -160,6 +161,84 @@ app.MapPost("/api/v1/enrollment/complete", async (
     }
 }).RequireRateLimiting("enrollment");
 
+app.MapPost("/api/v1/nodes/{nodeId}/heartbeat", async (
+    string nodeId,
+    HeartbeatRequest request,
+    NodeRepository nodeRepository,
+    HeartbeatReplayGuard replayGuard,
+    CancellationToken cancellationToken) =>
+{
+    if (!Guid.TryParseExact(nodeId, "N", out _) ||
+        request.TimestampUnixSeconds <= 0 ||
+        string.IsNullOrWhiteSpace(request.Nonce) ||
+        request.Nonce.Length is < 32 or > 96 ||
+        string.IsNullOrWhiteSpace(request.SignatureBase64) ||
+        request.SignatureBase64.Length > 1024)
+    {
+        return Results.BadRequest(new { error = "invalid_heartbeat" });
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    DateTimeOffset sentAt;
+    try
+    {
+        sentAt = DateTimeOffset.FromUnixTimeSeconds(request.TimestampUnixSeconds);
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+        return Results.BadRequest(new { error = "invalid_timestamp" });
+    }
+
+    if (Math.Abs((now - sentAt).TotalMinutes) > 2)
+    {
+        return Results.Unauthorized();
+    }
+
+    var publicKeyPem = await nodeRepository.GetPublicKeyAsync(nodeId, cancellationToken);
+    if (publicKeyPem is null)
+    {
+        return Results.Unauthorized();
+    }
+
+    byte[] signature;
+    try
+    {
+        signature = Convert.FromBase64String(request.SignatureBase64);
+    }
+    catch (FormatException)
+    {
+        return Results.BadRequest(new { error = "invalid_signature_encoding" });
+    }
+
+    try
+    {
+        var signedPayload = Encoding.UTF8.GetBytes(
+            $"{nodeId}\\n{request.TimestampUnixSeconds}\\n{request.Nonce}");
+        using var publicKey = ECDsa.Create();
+        publicKey.ImportFromPem(publicKeyPem);
+        if (!publicKey.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256))
+        {
+            return Results.Unauthorized();
+        }
+
+        if (!replayGuard.TryAccept(nodeId, request.Nonce, now))
+        {
+            return Results.Unauthorized();
+        }
+
+        await nodeRepository.UpdateHeartbeatAsync(nodeId, now, cancellationToken);
+        return Results.Ok(new { nodeId, status = "online", receivedAtUtc = now });
+    }
+    catch (CryptographicException)
+    {
+        return Results.Unauthorized();
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(signature);
+    }
+});
+
 app.Run();
 
 static bool HasValidBootstrapToken(HttpContext context, string? configuredToken)
@@ -208,5 +287,6 @@ static bool IsValidP256PublicKey(string pem)
 public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyPem);
 public sealed record EnrollmentChallengeResponse(string ChallengeId, string ChallengeBase64, DateTimeOffset ExpiresAtUtc);
 public sealed record EnrollmentCompleteRequest(string ChallengeId, string SignatureBase64);
+public sealed record HeartbeatRequest(long TimestampUnixSeconds, string Nonce, string SignatureBase64);
 
 public partial class Program { }
