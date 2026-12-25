@@ -102,6 +102,7 @@ function navigate(view) {
   $("#page-title").textContent = title;
   $("#page-breadcrumb").textContent = title;
   if (view === "audit") loadAudit();
+  if (view === "users") loadUsers();
   if (view === "nodes") renderNodes();
 }
 
