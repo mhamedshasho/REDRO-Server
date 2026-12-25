@@ -1,18 +1,25 @@
-# Control Plane Enrollment API
+# Control Plane Enrollment and Administration
 
-The first control-plane service implements device enrollment only. It does not expose remote shell, database administration, or arbitrary command execution.
+The control-plane service implements device enrollment, signed heartbeats, and an initial administrator API. It does not expose remote shell, database administration, or arbitrary command execution.
 
 ## Runtime configuration
 
-Required environment variable:
+Required for first-time administrator setup:
 
-- `REDRO_ENROLLMENT_TOKEN`: bootstrap secret used to authorize challenge creation; protect it as a long-lived deployment secret and rotate it after provisioning. It must contain at least 32 characters. Keep it in the deployment secret store; never commit it or put it in logs.
+- `REDRO_BOOTSTRAP_ADMIN_USERNAME`: 3-32 characters, letters, digits, dot, underscore or hyphen.
+- `REDRO_BOOTSTRAP_ADMIN_PASSWORD`: 14-256 characters. Supply a unique password through the deployment secret store.
 
-Optional environment variable:
+The initial Owner account is created only when the administrator database contains no accounts. Changing these environment variables later does not reset or replace the Owner password.
+
+Required for device enrollment:
+
+- `REDRO_ENROLLMENT_TOKEN`: bootstrap secret used to authorize challenge creation; at least 32 characters. Protect it as a deployment secret and rotate it after provisioning.
+
+Optional:
 
 - `REDRO_CONTROL_PLANE_DB`: SQLite database path. Defaults to `data/redro-control-plane.db` under the application content root.
 
-Generate a bootstrap token in PowerShell:
+Generate an enrollment token in PowerShell:
 
 ```powershell
 $env:REDRO_ENROLLMENT_TOKEN = [Convert]::ToBase64String(
@@ -20,15 +27,61 @@ $env:REDRO_ENROLLMENT_TOKEN = [Convert]::ToBase64String(
 )
 ```
 
-Configure Kestrel with a valid HTTPS certificate before accepting enrollment traffic. The enrollment endpoints reject non-HTTPS requests. Do not expose the service directly to the public internet without a hardened TLS endpoint, firewall policy, secret management and operational monitoring.
+Configure Kestrel with a valid HTTPS certificate before accepting traffic. Enrollment, login and administration endpoints require HTTPS. Do not expose the service directly to the public internet without a hardened TLS endpoint, firewall policy, secret management and operational monitoring.
 
-## Endpoints
+## Administrator authentication
+
+### Bootstrap owner
+
+Set the two bootstrap variables before the first start:
+
+```powershell
+$env:REDRO_BOOTSTRAP_ADMIN_USERNAME = "redro-owner"
+$env:REDRO_BOOTSTRAP_ADMIN_PASSWORD = "<unique-14-character-or-longer-secret>"
+```
+
+This example shows variable names only; do not use the placeholder as a real password. Avoid storing production credentials in scripts, command history or source control. The bootstrap process creates one Owner only if no administrator accounts exist.
+
+Passwords are hashed with the ASP.NET Core Identity password hasher. Plaintext passwords are not stored. There is no public registration endpoint.
+
+### Login and session
+
+- `POST /api/v1/auth/login` — JSON body `{"username":"...","password":"..."}`; HTTPS required.
+- `GET /api/v1/auth/me` — returns the authenticated user ID, username and role.
+- `POST /api/v1/auth/logout` — ends the current session.
+
+Successful login issues an eight-hour, non-sliding authentication cookie named `__Host-REDRO.Auth`. It is HttpOnly, Secure, SameSite=Strict, host-only and scoped to `/`. Login is rate-limited to five attempts per remote IP per 15-minute window. Authentication failures return a generic response and are recorded in the audit log without recording passwords.
+
+The cookie is a browser session credential. Do not copy it into application code or expose it to JavaScript. HTTPS is mandatory. The dashboard must not disable browser cookie protections or enable permissive cross-origin credential sharing.
+
+### Roles and user administration
+
+- **Owner:** can view nodes, manage administrator accounts and inspect audit history.
+- **Admin:** can view nodes and inspect audit history.
+- **Operator:** can view nodes.
+- **Viewer:** can view nodes.
+
+Only the Owner can create Admin, Operator or Viewer accounts, and disable non-Owner accounts:
+
+- `GET /api/v1/admin/users`
+- `POST /api/v1/admin/users` with `{"username":"...","password":"...","role":"Operator"}`
+- `POST /api/v1/admin/users/{userId}/disable`
+
+New account passwords must be 14-256 characters. Usernames are 3-32 characters and limited to letters, digits, dot, underscore and hyphen. The Owner role cannot be assigned through the user-creation API or disabled through the disable endpoint.
+
+Audit history is available to Owner and Admin roles:
+
+- `GET /api/v1/admin/audit?limit=100`
+
+Login successes/failures, logout, bootstrap owner creation, account creation and account disabling are recorded in SQLite. Audit history currently has no retention/export UI and the application does not yet support MFA or complete session revocation.
+
+## Device enrollment
 
 ### Health
 
 `GET /healthz`
 
-Returns a minimal service health response. It does not reveal registered node details.
+Returns a minimal service health response.
 
 ### Create an enrollment challenge
 
@@ -44,7 +97,7 @@ Body:
 ```json
 {
   "nodeId": "32-character-guid-without-hyphens",
-  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\\n...\\n-----END PUBLIC KEY-----"
 }
 ```
 
@@ -67,43 +120,27 @@ The node signs the decoded challenge with its DPAPI-protected private key. The s
 
 ## Configure the Windows Agent
 
-Set these machine-level environment variables before starting the Windows service:
+Set these variables for the Windows service through the deployment process:
 
-- `REDRO_CONTROL_PLANE_URL`: HTTPS origin of the control plane, for example `https://control.example.com` (do not include an API path).
-- `REDRO_ENROLLMENT_TOKEN`: the same bootstrap secret configured on the control plane.
+- `REDRO_CONTROL_PLANE_URL`: HTTPS origin of the control plane, for example `https://control.example.com` (no API path).
+- `REDRO_ENROLLMENT_TOKEN`: the same enrollment bootstrap secret configured on the control plane.
 
-At startup, an already-enrolled agent first attempts a signed heartbeat using its node key. Only an unregistered node needs the bootstrap token to request a fresh challenge and prove possession of its DPAPI-protected key. After enrollment, the agent sends signed heartbeats every 30 seconds without transmitting the bootstrap token. A failed enrollment or heartbeat does not stop local monitoring; the worker retries on its next cycle.
+An already-enrolled agent first attempts a signed heartbeat using its node key. Only an unregistered node needs the bootstrap token to request a fresh challenge and prove possession of its DPAPI-protected key. After enrollment, the agent sends signed heartbeats every 30 seconds without transmitting the bootstrap token.
 
-Example for a temporary development session (not a production secret-storage method):
+Process-scoped variables in an interactive PowerShell window are not inherited by an already-running Windows service. Configure service environment securely through deployment and restart the service. Machine-level environment variables are readable by local administrators and are a development-stage configuration approach, not a hardened production secret store.
 
-```powershell
-$env:REDRO_CONTROL_PLANE_URL = "https://control.example.com"
-$env:REDRO_ENROLLMENT_TOKEN = "<bootstrap-secret>"
-```
-
-For a Windows Service, process-scoped variables in an interactive PowerShell window are not inherited by the already-running service. Configure service environment securely through your deployment process and restart the service. Avoid putting the bootstrap token in scripts, command-line arguments, source control, or logs. Machine-level environment variables are readable by local administrators and should be treated as a development-stage configuration approach, not a hardened production secret store.
-
-## Read-only node overview API
+## Node overview
 
 `GET /api/v1/nodes`
 
-Requires HTTPS and the `X-REDRO-Admin-Token` header. Configure `REDRO_ADMIN_TOKEN` with a randomly generated secret of at least 32 characters. The endpoint returns node IDs, enrollment times, last-seen timestamps and derived status (`online` within 90 seconds, otherwise `offline`; nodes without a heartbeat are `never_connected`). Public keys are never included in the response. Requests are rate-limited per remote IP.
-
-Generate an admin token in PowerShell:
-
-```powershell
-$env:REDRO_ADMIN_TOKEN = [Convert]::ToBase64String(
-    [Security.Cryptography.RandomNumberGenerator]::GetBytes(48)
-)
-```
-
-This is a temporary shared-secret administrator gate, not a complete user identity system. Do not expose it to browsers or distribute it to customers. A proper authenticated dashboard with roles, MFA and audit logging is still required before public deployment.
+Requires an authenticated administrator cookie. The endpoint returns node IDs, enrollment times, last-seen timestamps and derived status (`online` within 90 seconds, otherwise `offline`; nodes without a heartbeat are `never_connected`). Public keys are never included in the response.
 
 ## Current limitations
 
-- The agent performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
-- The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication. Existing nodes do not need it for routine heartbeats, so the token can be rotated after the provisioning window.
-- The node overview endpoint uses a single configured administrator secret. User accounts, RBAC, MFA, audit logs and a browser dashboard are not implemented.
-- Enrollment challenge state remains in memory, so a control-plane restart invalidates pending challenges safely. Heartbeat nonces are stored in SQLite with a short expiry, so replay protection survives process restarts. Heartbeat timestamps are also checked against a two-minute window, and requests are rate-limited per remote IP.
+- Administrator login uses an eight-hour secure cookie and PBKDF2 password hashing. MFA, password reset/change flows, session revocation, recovery codes and customer-level tenancy are not implemented.
+- The initial Owner bootstrap credentials are read from environment configuration only when the administrator table is empty. Protect the deployment environment and SQLite database.
+- Role checks are enforced server-side. The browser must not receive database credentials, node private keys, enrollment bootstrap tokens or any global administrator secret.
+- Enrollment challenge state remains in memory, so a control-plane restart invalidates pending challenges safely. Heartbeat nonces are stored in SQLite with a short expiry, so replay protection survives process restarts. Heartbeat timestamps are checked against a two-minute window.
 - The SQLite file and its parent directory must be protected by Windows ACLs and included in a tested backup policy.
-- Enrollment must be performed over HTTPS. Do not disable this check for production.
+- Forwarded-header trust is not configured. Until trusted proxy configuration is implemented, use direct HTTPS to Kestrel or TLS passthrough; do not trust arbitrary forwarded scheme or client-IP headers.
+- This is an early development implementation, not a production security certification. Do not expose it publicly before independent security review, MFA, persistent protected Data Protection keys, CSRF validation for state-changing browser actions, dependency vulnerability remediation and Windows deployment testing.
