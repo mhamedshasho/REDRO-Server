@@ -1,0 +1,108 @@
+using System.Net;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+[CollectionDefinition("Ingress integration tests", DisableParallelization = true)]
+public sealed class IngressIntegrationCollection;
+
+[Collection("Ingress integration tests")]
+public sealed class IngressHttpIntegrationTests : IDisposable
+{
+    private const string TokenEnvironmentVariable = "REDRO_INGRESS_TEST_TOKEN";
+    private const string Token = "integration-test-token-with-at-least-32-bytes";
+
+    public IngressHttpIntegrationTests() =>
+        Environment.SetEnvironmentVariable(TokenEnvironmentVariable, Token);
+
+    [Fact]
+    public async Task HealthEndpointReturnsHealthy()
+    {
+        using var factory = CreateFactory("PublicReadOnly");
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/healthz");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("healthy", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task UnknownSiteRouteReturnsNotFound()
+    {
+        using var factory = CreateFactory("PublicReadOnly");
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/s/missing-site");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicReadOnlyRejectsMutationRequestsBeforeProxying()
+    {
+        using var factory = CreateFactory("PublicReadOnly");
+        using var client = factory.CreateClient();
+
+        using var response = await client.PostAsync("/s/test-site", new StringContent("blocked"));
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Equal("GET, HEAD, OPTIONS", response.Headers.Allow.Single());
+    }
+
+    [Fact]
+    public async Task ProtectedApiRejectsMissingBearerToken()
+    {
+        using var factory = CreateFactory("ProtectedApi");
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/s/test-site");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
+    }
+
+    [Fact]
+    public async Task ProtectedApiRejectsIncorrectBearerToken()
+    {
+        using var factory = CreateFactory("ProtectedApi");
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "incorrect-token");
+
+        using var response = await client.GetAsync("/s/test-site");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedApiAcceptsValidBearerTokenAndAttemptsUpstreamRequest()
+    {
+        using var factory = CreateFactory("ProtectedApi");
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
+
+        using var response = await client.GetAsync("/s/test-site");
+
+        // The test upstream is intentionally not running. A 502 proves the request
+        // passed route, method, and authentication checks and reached the proxy.
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(string accessMode) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Ingress:Sites:0:Slug"] = "test-site",
+                    ["Ingress:Sites:0:UpstreamBaseUrl"] = "http://127.0.0.1:65534",
+                    ["Ingress:Sites:0:Enabled"] = "true",
+                    ["Ingress:Sites:0:AccessMode"] = accessMode,
+                    ["Ingress:Sites:0:AccessTokenEnvironmentVariable"] = TokenEnvironmentVariable
+                })));
+
+    public void Dispose() =>
+        Environment.SetEnvironmentVariable(TokenEnvironmentVariable, null);
+}
