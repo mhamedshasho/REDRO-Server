@@ -6,7 +6,7 @@ The first control-plane service implements device enrollment only. It does not e
 
 Required environment variable:
 
-- `REDRO_ENROLLMENT_TOKEN`: one-time bootstrap secret used to authorize challenge creation. It must contain at least 32 characters. Keep it in the deployment secret store; never commit it or put it in logs.
+- `REDRO_ENROLLMENT_TOKEN`: bootstrap secret used to authorize challenge creation; protect it as a long-lived deployment secret and rotate it after provisioning. It must contain at least 32 characters. Keep it in the deployment secret store; never commit it or put it in logs.
 
 Optional environment variable:
 
@@ -48,7 +48,7 @@ Body:
 }
 ```
 
-The API validates the node ID and P-256 public key, rejects already enrolled IDs, and returns a random 256-bit challenge with a five-minute expiry. Requests are rate-limited per remote IP.
+The API validates the node ID and P-256 public-only key (private-key PEMs are rejected), rejects already enrolled IDs, and returns a random 256-bit challenge with a five-minute expiry. Requests are rate-limited per remote IP.
 
 ### Complete enrollment
 
