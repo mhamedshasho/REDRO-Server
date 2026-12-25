@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +19,45 @@ if (!Uri.TryCreate(listenUrl, UriKind.Absolute, out var listenUri) ||
 
 builder.WebHost.UseUrls(listenUri.ToString().TrimEnd('/'));
 builder.Services.Configure<IngressOptions>(builder.Configuration.GetSection("Ingress"));
+var configuredIngress = builder.Configuration.GetSection("Ingress").Get<IngressOptions>() ?? new IngressOptions();
+foreach (var site in configuredIngress.Sites.Where(site => site.Enabled))
+{
+    if (!IngressSafetyPolicy.IsValidSlug(site.Slug) ||
+        !IngressAccessPolicy.IsSupportedMode(site.AccessMode))
+    {
+        throw new InvalidOperationException($"Enabled site '{site.Slug}' has an invalid slug or access mode.");
+    }
+
+    if (string.Equals(site.AccessMode, IngressAccessPolicy.ProtectedApi, StringComparison.Ordinal))
+    {
+        var variableName = site.AccessTokenEnvironmentVariable;
+        var token = string.IsNullOrWhiteSpace(variableName) ? null : Environment.GetEnvironmentVariable(variableName);
+        if (string.IsNullOrEmpty(token) || Encoding.UTF8.GetByteCount(token) < 32)
+        {
+            throw new InvalidOperationException(
+                $"Enabled protected site '{site.Slug}' requires an environment token of at least 32 UTF-8 bytes.");
+        }
+    }
+}
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
+        RateLimitPartition.GetFixedWindowLimiter("workload-ingress-global", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "ingress_rate_limit_exceeded" }, cancellationToken);
+    };
+});
 builder.Services.AddHttpClient("workload-upstream", client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
@@ -30,6 +72,8 @@ builder.Services.AddHttpClient("workload-upstream", client =>
 });
 
 var app = builder.Build();
+
+app.UseRateLimiter();
 
 app.Use(async (context, next) =>
 {
@@ -88,10 +132,25 @@ app.Map("/{**catchAll}", async (
         return Results.NotFound(new { error = "site_not_found_or_disabled" });
     }
 
-    if (context.Request.Method is not ("GET" or "HEAD" or "POST" or "PUT" or "PATCH" or "DELETE" or "OPTIONS"))
+    if (!IngressAccessPolicy.IsMethodAllowed(site.AccessMode, context.Request.Method))
     {
         context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
-        context.Response.Headers["Allow"] = "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
+        context.Response.Headers["Allow"] = site.AccessMode == IngressAccessPolicy.PublicReadOnly
+            ? "GET, HEAD, OPTIONS"
+            : "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS";
+        return Results.Empty;
+    }
+
+    var expectedToken = site.AccessMode == IngressAccessPolicy.ProtectedApi
+        ? Environment.GetEnvironmentVariable(site.AccessTokenEnvironmentVariable)
+        : null;
+    if (!IngressAccessPolicy.IsAuthorized(site.AccessMode, context.Request.Headers.Authorization, expectedToken))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        if (site.AccessMode == IngressAccessPolicy.ProtectedApi)
+        {
+            context.Response.Headers["WWW-Authenticate"] = "Bearer";
+        }
         return Results.Empty;
     }
 
@@ -118,7 +177,8 @@ app.Map("/{**catchAll}", async (
         CopyContentHeaders(context.Request.Headers, outbound.Content.Headers);
     }
 
-    CopyRequestHeaders(context.Request.Headers, outbound.Headers);
+    CopyRequestHeaders(context.Request.Headers, outbound.Headers,
+        stripAuthorization: site.AccessMode == IngressAccessPolicy.ProtectedApi);
 
     try
     {
@@ -199,7 +259,8 @@ static bool IsHopByHop(string name, HashSet<string> connectionTokens) =>
 
 static void CopyRequestHeaders(
     IHeaderDictionary source,
-    System.Net.Http.Headers.HttpRequestHeaders destination)
+    System.Net.Http.Headers.HttpRequestHeaders destination,
+    bool stripAuthorization)
 {
     var connectionTokens = GetRequestConnectionTokens(source);
     foreach (var header in source)
@@ -207,7 +268,8 @@ static void CopyRequestHeaders(
         if (IsHopByHop(header.Key, connectionTokens) ||
             IsUntrustedForwardingHeader(header.Key) ||
             header.Key.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-            header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+            header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+            (stripAuthorization && header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)))
         {
             continue;
         }
@@ -262,4 +324,6 @@ sealed class IngressSite
     public string Slug { get; set; } = string.Empty;
     public string UpstreamBaseUrl { get; set; } = string.Empty;
     public bool Enabled { get; set; }
+    public string AccessMode { get; set; } = IngressAccessPolicy.PublicReadOnly;
+    public string AccessTokenEnvironmentVariable { get; set; } = string.Empty;
 }
