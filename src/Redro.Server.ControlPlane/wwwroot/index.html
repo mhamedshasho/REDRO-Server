@@ -39,6 +39,7 @@
         <button class="nav-item active" data-view="overview"><span class="nav-icon">▦</span> Overview</button>
         <button class="nav-item" data-view="nodes"><span class="nav-icon">▣</span> Server nodes</button>
         <button class="nav-item" data-view="audit" id="audit-nav" hidden><span class="nav-icon">≡</span> Audit log</button>
+        <button class="nav-item" data-view="users" id="users-nav" hidden><span class="nav-icon">♙</span> Admin users</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="connection-indicator"><span class="status-dot status-online"></span><span>Control plane connected</span></div>
@@ -74,6 +75,23 @@
       <div id="audit-view" class="page-view" hidden>
         <section class="page-intro"><p class="muted">Recent administrator activity recorded by the control plane.</p></section>
         <section class="panel"><div class="table-wrap"><table><thead><tr><th>EVENT</th><th>TARGET</th><th>ACTOR</th><th>IP ADDRESS</th><th>TIME</th></tr></thead><tbody id="audit-rows"><tr><td colspan="5" class="empty-state">Loading audit events…</td></tr></tbody></table></div></section>
+      </div>
+
+      <div id="users-view" class="page-view" hidden>
+        <section class="page-intro"><div><p class="muted">Create and disable administrator accounts. Only the Owner can manage accounts.</p></div></section>
+        <section class="panel user-create-panel">
+          <div class="panel-heading"><div><h3>Create administrator</h3><p class="muted">New accounts require a password of at least 14 characters.</p></div></div>
+          <form id="create-user-form" class="user-create-form">
+            <label>Username<input id="new-username" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" autocomplete="off"></label>
+            <label>Temporary password<input id="new-password" name="password" type="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+            <label>Role<select id="new-role" name="role"><option value="Admin">Admin</option><option value="Operator">Operator</option><option value="Viewer">Viewer</option></select></label>
+            <button class="button button-primary" type="submit">Create account</button>
+          </form>
+          <p id="user-form-message" class="form-error" hidden role="status"></p>
+        </section>
+        <section class="panel"><div class="panel-heading"><div><h3>Administrator accounts</h3><p class="muted">Enabled accounts can sign in to the control plane.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>ACCOUNT</th><th>ROLE</th><th>STATUS</th><th>CREATED</th><th></th></tr></thead><tbody id="user-rows"><tr><td colspan="5" class="empty-state">Loading accounts…</td></tr></tbody></table></div>
+        </section>
       </div>
 
       <footer class="footer"><span>REDRO SERVER <span class="footer-dot">•</span> CONTROL PLANE</span><span id="footer-time">—</span></footer>
