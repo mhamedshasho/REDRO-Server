@@ -65,8 +65,8 @@ The control plane now serves a responsive browser dashboard from its own origin.
 
 ## Milestone 6 — REDRO Connect remote access (planned; not implemented)
 
-- [ ] Implement a separate loopback-only Workload Ingress; never expose the admin Control Plane or database ports.
-- [ ] Add site registry with validated slugs, host/path routing and explicit upstream allow-list.
+- [x] Add an isolated loopback-only Workload Ingress prototype with explicit site slugs and loopback-only upstream validation; never expose the admin Control Plane or database ports.
+- [ ] Persist a managed site registry with Owner-only CRUD, validated slugs, host/path routing and explicit upstream allow-list (current prototype reads local configuration only).
 - [ ] Define a provider-neutral tunnel lifecycle interface (connect, status, disconnect, rotate credential).
 - [ ] Prototype Cloudflare Quick Tunnel for temporary developer demos only; label its generated hostname as ephemeral.
 - [ ] Add named-tunnel onboarding for customers who already have a domain/hostname configured with the provider.
