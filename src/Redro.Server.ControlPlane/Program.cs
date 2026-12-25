@@ -348,16 +348,19 @@ app.MapGet("/api/v1/nodes", async (
     CancellationToken cancellationToken) =>
 {
     var now = DateTimeOffset.UtcNow;
-    var nodes = await nodeRepository.ListAsync(cancellationToken);
-    var response = nodes.Select(node => new NodeOverviewResponse(
+    var nodes = await nodeRepository.ListDashboardAsync(cancellationToken);
+    var response = nodes.Select(node => new
+    {
         node.NodeId,
         node.EnrolledAtUtc,
         node.LastSeenUtc,
-        node.LastSeenUtc is null
+        status = node.LastSeenUtc is null
             ? "never_connected"
             : now - node.LastSeenUtc <= TimeSpan.FromSeconds(90)
                 ? "online"
-                : "offline"));
+                : "offline",
+        telemetry = node.Telemetry
+    });
 
     return Results.Ok(new
     {
