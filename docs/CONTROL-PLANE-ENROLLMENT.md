@@ -72,7 +72,7 @@ Set these machine-level environment variables before starting the Windows servic
 - `REDRO_CONTROL_PLANE_URL`: HTTPS origin of the control plane, for example `https://control.example.com` (do not include an API path).
 - `REDRO_ENROLLMENT_TOKEN`: the same bootstrap secret configured on the control plane.
 
-The agent requests a fresh challenge at startup, proves possession of its DPAPI-protected node key, then sends a signed heartbeat every 30 seconds. A failed enrollment or heartbeat does not stop local monitoring; the worker retries on its next cycle.
+At startup, an already-enrolled agent first attempts a signed heartbeat using its node key. Only an unregistered node needs the bootstrap token to request a fresh challenge and prove possession of its DPAPI-protected key. After enrollment, the agent sends signed heartbeats every 30 seconds without transmitting the bootstrap token. A failed enrollment or heartbeat does not stop local monitoring; the worker retries on its next cycle.
 
 Example for a temporary development session (not a production secret-storage method):
 
@@ -86,7 +86,7 @@ For a Windows Service, process-scoped variables in an interactive PowerShell win
 ## Current limitations
 
 - The agent now performs enrollment and signed heartbeats when the HTTPS URL and bootstrap token are configured.
-- The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication and should be rotated after the provisioning window.
+- The bootstrap token is a shared deployment-level enrollment gate. It is not a replacement for per-node authentication. Existing nodes do not need it for routine heartbeats, so the token can be rotated after the provisioning window.
 - Node listing and administrator APIs are intentionally absent until dashboard authentication, RBAC and audit logging exist.
 - Challenge state and heartbeat replay nonces are in memory. Restarting the control plane invalidates pending challenges and clears replay history; heartbeat timestamps are also checked against a two-minute window.
 - The SQLite file and its parent directory must be protected by Windows ACLs and included in a tested backup policy.
