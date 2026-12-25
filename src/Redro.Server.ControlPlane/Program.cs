@@ -202,6 +202,15 @@ app.MapPost("/api/v1/auth/login", async (
         return Results.Unauthorized();
     }
 
+    if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+    {
+        var upgradedHash = passwordHasher.HashPassword(account, request.Password);
+        await accountRepository.UpdatePasswordHashAsync(
+            account.UserId,
+            upgradedHash,
+            cancellationToken);
+    }
+
     var claims = new[]
     {
         new Claim(ClaimTypes.NameIdentifier, account.UserId),
