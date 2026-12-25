@@ -43,6 +43,14 @@ http://127.0.0.1:5088/s/our-website-khalil/
 
 All routes are disabled by default in the sample configuration. Change the slug and upstream deliberately; do not publish an application that has not been reviewed for its own authentication and security.
 
+## Automated safety tests
+
+The solution includes `Redro.Server.WorkloadIngress.Tests`, covering site-slug validation and upstream restrictions (loopback IP only, HTTP only, non-privileged ports, and no credentials, query, fragment, or base path). Run all tests with:
+
+```powershell
+dotnet test .\REDRO.Server.sln -c Release
+```
+
 ## Current limits
 
 This is an early ingress prototype, not a finished hosting platform:
