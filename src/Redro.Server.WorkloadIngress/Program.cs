@@ -51,26 +51,16 @@ if (permitLimitPerSite is < 1 or > 10000)
     throw new InvalidOperationException("Ingress:RateLimitPerSite must be between 1 and 10000.");
 }
 
-builder.Services.AddRateLimiter(options =>
-{
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = permitLimitPerSite,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        context.HttpContext.Response.ContentType = "application/json";
-        await context.HttpContext.Response.WriteAsJsonAsync(
-            new { error = "ingress_rate_limit_exceeded" }, cancellationToken);
-    };
-});
+var perSiteLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        IngressRateLimitPolicy.GetPartitionKey(context.Request.Path.Value, configuredSiteSlugs),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimitPerSite,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
 builder.Services.AddHttpClient("workload-upstream", client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
@@ -106,7 +96,21 @@ app.Use(async (context, next) =>
 });
 
 app.UseRouting();
-app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+    using var lease = await perSiteLimiter.AcquireAsync(context, 1, context.RequestAborted);
+    if (!lease.IsAcquired)
+    {
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(
+            new { error = "ingress_rate_limit_exceeded" },
+            context.RequestAborted);
+        return;
+    }
+
+    await next();
+});
 
 app.Use(async (context, next) =>
 {
