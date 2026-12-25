@@ -28,7 +28,7 @@ Windows 10 standard support ended on October 14, 2025. Production deployments mu
 
 1. Windows Server Agent running as a Windows Service.
 2. Hardware, disk, service and network health monitoring.
-3. Secure enrollment and encrypted remote management.
+3. Secure device enrollment (initial challenge/proof API implemented); encrypted remote management is still in development.
 4. Central dashboard for multiple customer nodes.
 5. Customer and IT-administrator permission separation.
 6. PostgreSQL-based backend services, authentication, REST, realtime and object storage.
@@ -42,8 +42,12 @@ Windows 10 standard support ended on October 14, 2025. Production deployments mu
 ```text
 src/
   Redro.Server.Agent/       Windows service agent
+  Redro.Server.ControlPlane/ Enrollment API and node registry
+tests/
+  Redro.Server.Agent.Tests/ Agent and enrollment unit tests
 docs/
   ARCHITECTURE.md
+  CONTROL-PLANE-ENROLLMENT.md
   SECURITY.md
   ROADMAP.md
 .github/
@@ -71,7 +75,7 @@ Run the agent interactively during development:
 dotnet run --project .\src\Redro.Server.Agent
 ```
 
-The initial agent is a monitoring foundation only. It does not yet expose a remote control API, execute remote commands, install databases, or perform automatic repairs.
+The agent currently collects local health and creates a persistent Windows-protected node identity. The control plane provides HTTPS-only bootstrap-token enrollment with one-time cryptographic challenge proof and SQLite persistence. The agent-side enrollment client, heartbeat channel, dashboard authentication, remote control, database installation and automatic repairs are not yet implemented.
 
 ## Safety
 
