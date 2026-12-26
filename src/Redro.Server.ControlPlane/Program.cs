@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
@@ -12,13 +13,27 @@ using Microsoft.AspNetCore.Http.Features;
 using Redro.Server.ControlPlane.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService(options =>
+{
+    options.ServiceName = "REDRO Server Control Plane";
+});
 
+var defaultDataDirectory = OperatingSystem.IsWindows()
+    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "REDRO", "Server", "Data")
+    : Path.Combine(builder.Environment.ContentRootPath, "data");
 var databasePath = builder.Configuration["REDRO_CONTROL_PLANE_DB"]
-    ?? Path.Combine(builder.Environment.ContentRootPath, "data", "redro-control-plane.db");
+    ?? Path.Combine(defaultDataDirectory, "redro-control-plane.db");
+var databaseDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+if (!string.IsNullOrWhiteSpace(databaseDirectory))
+{
+    Directory.CreateDirectory(databaseDirectory);
+}
 var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
 builder.Services.AddSingleton(new AdminAccountRepository(databasePath));
+builder.Services.AddSingleton<IngressSiteConfigurationStore>();
+builder.Services.AddSingleton<CloudflareTunnelCredentialStore>();
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
 builder.Services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
 builder.Services
@@ -535,6 +550,148 @@ app.MapPost("/api/v1/admin/users/{userId}/disable", async (
     return Results.NoContent();
 }).RequireAuthorization(policy => policy.RequireRole("Owner"));
 
+app.MapGet("/api/v1/admin/ingress/sites", async (
+    IngressSiteConfigurationStore store,
+    CancellationToken cancellationToken) =>
+{
+    var sites = await store.ReadAsync(cancellationToken);
+    return sites is null
+        ? Results.Problem("Ingress configuration is not configured. Set REDRO_INGRESS_CONFIG_PATH for both services.", statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.Ok(sites);
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin")).RequireRateLimiting("admin");
+
+app.MapPut("/api/v1/admin/ingress/sites", async (
+    IngressSiteUpdateRequest request,
+    HttpContext context,
+    IAntiforgery antiforgery,
+    IngressSiteConfigurationStore store,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    try { await antiforgery.ValidateRequestAsync(context); }
+    catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "csrf_validation_failed" }); }
+
+    var sites = request.Sites;
+    if (sites is null || sites.Count > 100)
+        return Results.BadRequest(new { error = "invalid_site_collection" });
+
+    if (sites.Any(site => site is null))
+        return Results.BadRequest(new { error = "invalid_site_configuration" });
+
+    var enabled = sites.Where(site => site.Enabled).ToArray();
+    if (enabled.GroupBy(site => site.Slug, StringComparer.Ordinal).Any(group => group.Count() > 1))
+        return Results.BadRequest(new { error = "duplicate_enabled_slug" });
+
+    foreach (var site in sites)
+    {
+        if (site is null || !Regex.IsMatch(site.Slug ?? string.Empty, "^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$", RegexOptions.CultureInvariant) ||
+            site.AccessMode is not ("PublicReadOnly" or "ProtectedApi") ||
+            !Uri.TryCreate(site.UpstreamBaseUrl, UriKind.Absolute, out var upstream) ||
+            upstream.Scheme != Uri.UriSchemeHttp ||
+            !IPAddress.TryParse(upstream.Host.Trim('[', ']'), out var address) ||
+            !IPAddress.IsLoopback(address) || upstream.Port is < 1024 or > 65535 ||
+            upstream.UserInfo.Length != 0 || upstream.Query.Length != 0 || upstream.Fragment.Length != 0 || upstream.AbsolutePath != "/")
+            return Results.BadRequest(new { error = "invalid_site_configuration" });
+
+        if (site.Enabled && site.AccessMode == "ProtectedApi")
+        {
+            if (string.IsNullOrWhiteSpace(site.AccessTokenEnvironmentVariable) ||
+                !Regex.IsMatch(site.AccessTokenEnvironmentVariable, "^[A-Za-z_][A-Za-z0-9_]{0,127}$") ||
+                Encoding.UTF8.GetByteCount(Environment.GetEnvironmentVariable(site.AccessTokenEnvironmentVariable) ?? string.Empty) < 32)
+                return Results.BadRequest(new { error = "protected_site_token_not_configured" });
+        }
+    }
+
+    if (!await store.WriteAsync(sites, cancellationToken))
+        return Results.Problem("Ingress configuration path is unavailable. Set REDRO_INGRESS_CONFIG_PATH.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "ingress_sites_updated",
+        $"count:{sites.Count};enabled:{enabled.Length}",
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.Ok(new { saved = true, siteCount = sites.Count, enabledCount = enabled.Length });
+}).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin")).RequireRateLimiting("admin");
+
+app.MapGet("/api/v1/admin/cloudflare-tunnel", (CloudflareTunnelCredentialStore store) =>
+    Results.Ok(new { configured = store.IsConfigured, connectorStatus = store.IsConfigured ? "not_connected" : "not_configured", connectorImplemented = false }))
+    .RequireAuthorization(policy => policy.RequireRole("Owner"))
+    .RequireRateLimiting("admin");
+
+app.MapPut("/api/v1/admin/cloudflare-tunnel", async (
+    CloudflareTunnelTokenRequest request,
+    HttpContext context,
+    IAntiforgery antiforgery,
+    CloudflareTunnelCredentialStore store,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    try { await antiforgery.ValidateRequestAsync(context); }
+    catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "csrf_validation_failed" }); }
+
+    var token = request.Token;
+    if (string.IsNullOrWhiteSpace(token) || token.Length is < 64 or > 4096 ||
+        token.Any(character => character < 0x21 || character > 0x7e))
+        return Results.BadRequest(new { error = "invalid_tunnel_token" });
+
+    try
+    {
+        await store.SaveAsync(token, cancellationToken);
+    }
+    catch (PlatformNotSupportedException)
+    {
+        return Results.Problem("Cloudflare Tunnel credential storage is supported on Windows hosts only.", statusCode: StatusCodes.Status501NotImplemented);
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
+    {
+        return Results.Problem("The Tunnel token could not be stored securely. Check REDRO service account permissions.", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "cloudflare_tunnel_token_saved",
+        "customer_owned_tunnel",
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.Ok(new { saved = true, connectorStatus = "not_connected", connectorImplemented = false });
+}).RequireAuthorization(policy => policy.RequireRole("Owner")).RequireRateLimiting("admin");
+
+app.MapDelete("/api/v1/admin/cloudflare-tunnel", async (
+    HttpContext context,
+    IAntiforgery antiforgery,
+    CloudflareTunnelCredentialStore store,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    try { await antiforgery.ValidateRequestAsync(context); }
+    catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "csrf_validation_failed" }); }
+
+    try { await store.DeleteAsync(cancellationToken); }
+    catch (PlatformNotSupportedException)
+    {
+        return Results.Problem("Cloudflare Tunnel credential storage is supported on Windows hosts only.", statusCode: StatusCodes.Status501NotImplemented);
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+    {
+        return Results.Problem("The saved Tunnel token could not be removed. Check REDRO service account permissions.", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "cloudflare_tunnel_disconnected",
+        "customer_owned_tunnel",
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.NoContent();
+}).RequireAuthorization(policy => policy.RequireRole("Owner")).RequireRateLimiting("admin");
+
 app.MapGet("/api/v1/admin/audit", async (
     int? limit,
     AdminAccountRepository accountRepository,
@@ -851,6 +1008,7 @@ static bool IsValidP256PublicKey(string pem)
     }
 }
 
+public sealed record CloudflareTunnelTokenRequest(string Token);
 public sealed record AdminLoginRequest(string Username, string Password);
 public sealed record AdminCreateUserRequest(string Username, string Password, string Role);
 public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyPem);
