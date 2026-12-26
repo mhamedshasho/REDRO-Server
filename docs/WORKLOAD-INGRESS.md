@@ -31,7 +31,7 @@ The process refuses to start if the configured listener is not an explicit loopb
 
 ## Publish one local site
 
-Edit `src/Redro.Server.WorkloadIngress/appsettings.json` and configure a site entry:
+For manual development, edit `src/Redro.Server.WorkloadIngress/appsettings.json` and configure a site entry. For dashboard-managed sites, configure the same absolute `REDRO_INGRESS_CONFIG_PATH` environment variable for both the Control Plane and Workload Ingress processes; the Control Plane writes this file atomically and Workload Ingress reloads it when it changes.
 
 ```json
 {
@@ -68,6 +68,16 @@ Set `REDRO_PRIVATE_API_TOKEN` in the Windows service/process environment before 
 
 The ingress applies a fixed-window limit of 120 requests per minute per configured site by default (set `Ingress:RateLimitPerSite` to change it; valid range 1–10000). Each configured slug receives its own bucket. Health checks and unknown/unconfigured routes share one bounded system bucket, preventing attacker-controlled paths from creating unbounded limiter partitions. Exceeding a bucket returns HTTP 429. Structured access logs record the configured site key (or system bucket), HTTP method, response status, and elapsed time; they deliberately omit raw paths, query strings, request bodies, authorization headers, and client addresses.
 
+The dashboard's **Hosted sites** view is available to Owner and Admin accounts. It supports adding, enabling, disabling, and removing site records. Writes require the authenticated Control Plane session and CSRF token, are rate-limited, and create an audit event. The dashboard never stores bearer-token values; it stores only the environment-variable name. Configure the named secret in the environment of both services before enabling a Protected API site.
+
+Set `REDRO_INGRESS_CONFIG_PATH` to the same absolute file path in both service environments. Example PowerShell for a development session:
+
+```powershell
+$env:REDRO_INGRESS_CONFIG_PATH = 'C:\ProgramData\REDRO\ingress-sites.json'
+```
+
+The file contains only site metadata and should be writable only by the REDRO service identity and local administrators. Do not place it in a web root or source-control checkout. If the variable is not configured, the Hosted sites API returns HTTP 503 and does not write to a guessed path. Existing appsettings sites remain the fallback when the shared file does not exist.
+
 The public-facing local route becomes:
 
 ```
@@ -88,11 +98,11 @@ dotnet test .\REDRO.Server.sln -c Release
 
 This is an early ingress prototype, not a finished hosting platform:
 
-- Site configuration is local JSON, not yet managed through the dashboard or a database.
+- Site configuration is local JSON managed through the authenticated dashboard; it is not stored in the Control Plane database.
 - No public tunnel process is started or managed by this application.
 - No TLS terminates in this process; it is intended to sit behind a trusted HTTPS tunnel provider.
-- Authentication is available for protected APIs and read-only mode for public sites; there is no per-site identity system, configurable rate limit, upload policy, or customer access log UI yet.
-- The initial rate limit is global (120 requests/minute), not per visitor or per site.
+- Authentication is available for protected APIs and read-only mode for public sites; there is no per-site identity system, configurable upload policy, or customer access log UI yet.
+- Rate limits are per configured site (120 requests/minute by default), not per visitor.
 - WebSockets and long-lived streaming routes have not been validated.
 - The proxy does not rewrite application base paths. Configure the upstream app to work at its root path, or use a future path-aware deployment adapter.
 - The ingress has no dynamic service discovery and no Docker/container orchestration yet.
