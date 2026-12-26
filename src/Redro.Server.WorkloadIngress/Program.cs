@@ -8,6 +8,13 @@ using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var sharedIngressConfigPath = builder.Configuration["REDRO_INGRESS_CONFIG_PATH"];
+if (!string.IsNullOrWhiteSpace(sharedIngressConfigPath))
+{
+    builder.Configuration.AddJsonFile(Path.GetFullPath(sharedIngressConfigPath), optional: true, reloadOnChange: true);
+    builder.Configuration.AddEnvironmentVariables();
+}
+
 var listenUrl = builder.Configuration["Ingress:ListenUrl"] ?? "http://127.0.0.1:5088";
 if (!Uri.TryCreate(listenUrl, UriKind.Absolute, out var listenUri) ||
     listenUri.Scheme != Uri.UriSchemeHttp ||
