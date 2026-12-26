@@ -66,7 +66,7 @@ The control plane now serves a responsive browser dashboard from its own origin.
 
 ### Hosted sites dashboard update
 
-The Control Plane now includes a Hosted sites view for Owner/Admin users. It can add, enable, disable and remove local site definitions. Mutations require the existing authenticated session and antiforgery token, pass the admin rate limiter, and write an audit event. Site definitions are atomically written to a separately configured shared JSON file (`REDRO_INGRESS_CONFIG_PATH`); Workload Ingress watches that file and reloads the managed collection independently of manually configured appsettings entries. The file stores only the bearer-token environment-variable name, never the secret value. The shared path must be absolute and protected by Windows filesystem permissions. This remains local prototype management; no tunnel is started and no public exposure is enabled.
+The Control Plane now includes a Hosted sites view for Owner/Admin users. It can add, enable, disable and remove local site definitions. Mutations require the existing authenticated session and antiforgery token, pass the admin rate limiter, and write an audit event. Site definitions are atomically written to a separately configured shared JSON file (`REDRO_INGRESS_CONFIG_PATH`); Workload Ingress watches that file and reloads the managed collection independently of manually configured appsettings entries. The file stores only the bearer-token environment-variable name, never the secret value. The shared path must be absolute and protected by Windows filesystem permissions. An Owner-only Remote access view now documents customer-owned Cloudflare setup and securely stores/removes the supplied Tunnel token using Windows DPAPI machine protection and restrictive ACLs. This remains credential onboarding only; no tunnel is started and no public exposure is enabled.
 
 ## Milestone 6 — REDRO Connect remote access (prototype foundation)
 
@@ -75,8 +75,10 @@ The Control Plane now includes a Hosted sites view for Owner/Admin users. It can
 - [ ] Define a provider-neutral tunnel lifecycle interface (connect, status, disconnect, rotate credential).
 - [ ] Prototype Cloudflare Quick Tunnel for temporary developer demos only; label its generated hostname as ephemeral.
 - [ ] Add named-tunnel onboarding for customers who already have a domain/hostname configured with the provider.
-- [ ] Protect provider credentials with Windows DPAPI and restrictive ACLs; add rotation and revocation.
+- [x] Protect the saved customer Tunnel token with Windows DPAPI machine protection and restrictive ACLs; add token replacement/removal controls. Cloudflare-side revocation remains the account owner's responsibility.
 - [x] Add authenticated Owner/Admin dashboard controls for local site configuration with CSRF validation, rate limiting and audit events.
+- [x] Add Owner-only Cloudflare Tunnel onboarding UI and token status/save/remove API; never return or audit-log the token.
+- [ ] Implement the cloudflared process manager, pinned Windows binary packaging, start/stop/reconnect lifecycle and live health status.
 - [x] Store dashboard-managed site metadata in an atomically replaced shared JSON file; reload the ingress site's collection without mixing it with manual appsettings entries.
 - [x] Add Protected API bearer authentication, read-only public mode, per-site request limits, body-size limits, forwarded-header filtering and privacy-conscious access logs.
 - [ ] Add upload policy, per-customer identity, robust timeout controls and a customer-facing access-log view.
