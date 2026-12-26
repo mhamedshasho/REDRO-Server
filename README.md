@@ -59,6 +59,18 @@ docs/
   workflows/
 ```
 
+## Field installation
+
+The intended workflow is technician-led: prepare one offline USB/external-drive kit, visit the customer, run REDRO Setup as Administrator, and finish configuration in the dashboard. Customers should not need developer tools or terminal commands.
+
+A self-contained Windows x64 payload builder is now available:
+
+```powershell
+.\scripts\prepare-technician-kit.ps1
+```
+
+It creates `artifacts\technician-kit` with Control Plane, Workload Ingress, Agent, and SHA-256 checksums. **This is a prepared payload, not the finished one-click installer.** Service installation, HTTPS provisioning, upgrade/rollback, and the first-run wizard are still release requirements. See [Field Setup](docs/FIELD-SETUP.md).
+
 ## Development
 
 Development prerequisites:
