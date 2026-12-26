@@ -51,7 +51,7 @@ foreach ($item in $projects) {
     $index++
     $projectPath = Join-Path $root $item.Project
     $publishPath = Join-Path $payloadRoot $item.Name
-    Write-Host "[$($index + 1)/4] Publishing $($item.Name) as self-contained $Runtime..."
+    Write-Host "[$($index + 1)/5] Publishing $($item.Name) as self-contained $Runtime..."
     & dotnet publish $projectPath --configuration Release --runtime $Runtime --self-contained true --no-restore --output $publishPath -p:UseAppHost=true
     if ($LASTEXITCODE -ne 0) {
         throw "Publishing $($item.Name) failed. The technician kit is incomplete."
