@@ -69,7 +69,7 @@ A self-contained Windows x64 payload builder and host preflight diagnostic are n
 .\scripts\prepare-technician-kit.ps1
 ```
 
-It creates `artifacts\technician-kit` with Control Plane, Workload Ingress, Agent, and SHA-256 checksums. **This is a prepared payload, not the finished one-click installer.** Service installation, HTTPS provisioning, upgrade/rollback, and the first-run wizard are still release requirements. See [Field Setup](docs/FIELD-SETUP.md).
+It creates `artifacts\technician-kit` with Control Plane, Workload Ingress, Agent, Windows host preflight, SHA-256 verification, and a manifest covering every package file. **This is a prepared payload, not the finished one-click installer.** Service account provisioning, HTTPS certificates, firewall policy, WSL2 runtime proof, upgrade/rollback, and the first-run wizard are still release requirements. See [Field Setup](docs/FIELD-SETUP.md) and the [Windows Runtime Plan](docs/WINDOWS-RUNTIME-PLAN.md).
 
 ## Development
 
