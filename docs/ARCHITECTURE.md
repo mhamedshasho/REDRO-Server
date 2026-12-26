@@ -9,10 +9,10 @@ The first milestone is a Windows service that starts reliably, gathers local hea
 - **Windows Agent:** .NET Worker Service installed as a Windows Service. Runs under the low-privilege LocalService identity.
 - **Node identity:** stable GUID plus an ECDSA P-256 signing key. The private key is DPAPI machine-protected and persisted under ProgramData with restrictive NTFS ACLs. The public key is available to the future enrollment protocol.
 - **Identity recovery:** corrupted or undecryptable identity data stops agent startup rather than silently creating a new node identity. Administrators must use an explicit recovery/re-enrollment procedure.
-- **Control plane:** ASP.NET Core API with SQLite persistence for initial node enrollment. It must not be required for local workloads to keep running.
+- **Control Plane:** ASP.NET Core management API, configured for Windows Service hosting. Its default SQLite database is stored under `%ProgramData%\\REDRO\\Server\\Data`; the installer must create that directory and apply restrictive ACLs for the service identity. It must not be required for local workloads to keep running.
 - **Enrollment:** one-time bootstrap secret authorizes a short-lived challenge; the node proves possession of its ECDSA P-256 private key by signing the challenge. The API requires HTTPS, applies per-IP rate limiting and persists only the node public key.
 - **Heartbeat and telemetry:** enrolled nodes send a signed timestamp, nonce and health snapshot every 30 seconds over HTTPS. The signature covers the canonical timestamp/nonce plus a SHA-256 digest of the serialized telemetry. The control plane verifies the signature, rejects stale timestamps and replayed nonces, validates metric ranges and payload sizes, stores nonce consumption in SQLite, and persists the latest health snapshot per node. Telemetry currently includes host identity, OS, agent version, uptime, CPU, memory, disk and network-interface counters.
-- **Node services (future):** separately managed database, storage, application and monitoring components.
+- **Workload Ingress:** separate ASP.NET Core process configured for Windows Service hosting. It binds to loopback only and routes configured application slugs to approved loopback upstreams. It is not an administrative endpoint.\n- **Node services (future):** separately managed database, storage, application and monitoring components.
 - **IT operations (future):** authenticated, audited, narrowly scoped operations. No unrestricted public PowerShell endpoint.
 
 ## Offline and recovery behavior
@@ -26,7 +26,7 @@ The first milestone is a Windows service that starts reliably, gathers local hea
 
 ## Windows support
 
-Windows 11 is the primary target. Windows 10 22H2 is a compatibility target only when the host is appropriately patched and its security support status is acceptable. Windows 7 and Linux are excluded from the initial product.
+Supported host targets are Windows 11 x64, Windows Server 2022, and Windows Server 2025. Windows 10, Windows 7, and Linux hosts are excluded from the initial product. A bundled host-preflight diagnostic checks OS, architecture, CPU, memory, free disk space, virtualization availability, and WSL presence.
 
 ## Technology decisions
 
