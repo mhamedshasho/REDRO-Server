@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { user: null, nodes: [], currentView: "overview", refreshTimer: null, toastTimer: null };
-const views = ["overview", "nodes", "audit", "users"];
+const state = { user: null, nodes: [], ingressSites: [], currentView: "overview", refreshTimer: null, toastTimer: null };
+const views = ["overview", "nodes", "audit", "users", "ingress"];
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -43,6 +43,7 @@ function showApp(user) {
   $("#user-avatar").textContent = (user.username || "R").slice(0, 1).toUpperCase();
   $("#audit-nav").hidden = !["Owner", "Admin"].includes(user.role);
   $("#users-nav").hidden = user.role !== "Owner";
+  $("#ingress-nav").hidden = !["Owner", "Admin"].includes(user.role);
   navigate("overview");
   refreshDashboard();
   clearInterval(state.refreshTimer);
@@ -98,12 +99,13 @@ function navigate(view) {
   state.currentView = view;
   views.forEach((name) => { $(`#${name}-view`).hidden = name !== view; });
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
-  const title = view === "overview" ? "Overview" : view === "nodes" ? "Server nodes" : view === "audit" ? "Audit log" : "Admin users";
+  const title = view === "overview" ? "Overview" : view === "nodes" ? "Server nodes" : view === "audit" ? "Audit log" : view === "users" ? "Admin users" : "Hosted sites";
   $("#page-title").textContent = title;
   $("#page-breadcrumb").textContent = title;
   if (view === "audit") loadAudit();
   if (view === "users") loadUsers();
   if (view === "nodes") renderNodes();
+  if (view === "ingress") loadIngressSites();
 }
 
 document.addEventListener("click", (event) => {
@@ -273,6 +275,81 @@ async function disableUser(userId, username) {
   }
 }
 
+
+$("#create-ingress-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = $("#ingress-form-message");
+  message.hidden = true;
+  const slug = $("#ingress-slug").value.trim();
+  const upstreamBaseUrl = $("#ingress-upstream").value.trim();
+  const accessMode = $("#ingress-access-mode").value;
+  const accessTokenEnvironmentVariable = $("#ingress-token-env").value.trim();
+  if (state.ingressSites.some((site) => site.slug === slug)) {
+    message.textContent = "A site with this slug already exists.";
+    message.hidden = false;
+    return;
+  }
+  state.ingressSites.push({ slug, upstreamBaseUrl, accessMode, accessTokenEnvironmentVariable, enabled: true });
+  renderIngressSites();
+  event.currentTarget.reset();
+  toast("Site added. Save changes to apply it.");
+});
+
+$("#save-ingress-button").addEventListener("click", saveIngressSites);
+
+document.addEventListener("click", (event) => {
+  const toggle = event.target.closest("[data-toggle-ingress]");
+  if (toggle) {
+    const site = state.ingressSites[Number(toggle.dataset.toggleIngress)];
+    if (site) { site.enabled = !site.enabled; renderIngressSites(); }
+  }
+  const remove = event.target.closest("[data-remove-ingress]");
+  if (remove) {
+    state.ingressSites.splice(Number(remove.dataset.removeIngress), 1);
+    renderIngressSites();
+  }
+});
+
+async function loadIngressSites() {
+  $("#ingress-site-rows").innerHTML = '<tr><td colspan="5" class="empty-state">Loading hosted sites…</td></tr>';
+  try {
+    const sites = await api("/api/v1/admin/ingress/sites");
+    state.ingressSites = Array.isArray(sites) ? sites : [];
+    renderIngressSites();
+  } catch (error) {
+    $("#ingress-site-rows").innerHTML = '<tr><td colspan="5" class="empty-state">' + escapeHtml(error.message) + '</td></tr>';
+  }
+}
+
+function renderIngressSites() {
+  const rows = state.ingressSites.map((site, index) => '<tr>' +
+    '<td><strong>' + escapeHtml(site.slug) + '</strong></td>' +
+    '<td><code>' + escapeHtml(site.upstreamBaseUrl) + '</code></td>' +
+    '<td>' + (site.accessMode === "ProtectedApi" ? "Protected API" : "Public read-only") + '</td>' +
+    '<td><span class="account-status ' + (site.enabled ? "enabled" : "disabled") + '">' + (site.enabled ? "Enabled" : "Disabled") + '</span></td>' +
+    '<td><button class="text-button" type="button" data-toggle-ingress="' + index + '">' + (site.enabled ? "Disable" : "Enable") + '</button> <button class="disable-account" type="button" data-remove-ingress="' + index + '">Remove</button></td>' +
+    '</tr>').join("");
+  $("#ingress-site-rows").innerHTML = rows || '<tr><td colspan="5" class="empty-state">No hosted sites configured yet.</td></tr>';
+}
+
+async function saveIngressSites() {
+  const button = $("#save-ingress-button");
+  button.disabled = true;
+  try {
+    const headers = await csrfHeaders();
+    await api("/api/v1/admin/ingress/sites", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ sites: state.ingressSites })
+    });
+    toast("Hosted sites saved. Ingress will reload the configuration.");
+    await loadIngressSites();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
 
 function nodeCell(node) {
   const name = node.telemetry?.machineName || "Unidentified node";
