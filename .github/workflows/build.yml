@@ -85,3 +85,11 @@ jobs:
           }
 
           Write-Host "Offline technician payload verified."
+
+      - name: Upload offline technician kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: redro-technician-kit-win-x64
+          path: ${{ runner.temp }}\redro-technician-kit\
+          if-no-files-found: error
+          retention-days: 14
