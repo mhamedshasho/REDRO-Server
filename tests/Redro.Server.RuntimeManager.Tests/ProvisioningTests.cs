@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Redro.Server.RuntimeManager;
+using Xunit;
 
 namespace Redro.Server.RuntimeManager.Tests;
 
@@ -21,8 +22,7 @@ public sealed class ProvisioningTests
     public void Plan_BlocksWhenServiceIdentityIsMissing()
     {
         var coordinator = new ProvisioningCoordinator();
-        var preflight = new ProvisioningPreflight(
-            true, true, true, true, false, null);
+        var preflight = new ProvisioningPreflight(true, true, true, true, false, null);
 
         ProvisioningPlan plan = coordinator.CreatePlan(preflight, ProvisioningStage.NotStarted);
 
@@ -31,7 +31,7 @@ public sealed class ProvisioningTests
     }
 
     [Fact]
-    public async Task Journal_RoundTripsAndRejectsInvalidIdentity()
+    public async Task Journal_RoundTrips()
     {
         string directory = Path.Combine(Path.GetTempPath(), $"redro-tests-{Guid.NewGuid():N}");
         string path = Path.Combine(directory, "state.json");
@@ -56,7 +56,7 @@ public sealed class ProvisioningTests
     }
 
     [Fact]
-    public async Task PackageVerifier_AcceptsMatchingHashAndRejectsTampering()
+    public async Task PackageVerifier_AcceptsMatchingHashAndRejectsSameSizeTampering()
     {
         string directory = Path.Combine(Path.GetTempPath(), $"redro-bundle-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -79,9 +79,10 @@ public sealed class ProvisioningTests
             Assert.True(valid.IsValid);
             Assert.Equal(1, valid.VerifiedPackages);
 
-            await File.WriteAllTextAsync(packagePath, "tampered");
+            await File.WriteAllBytesAsync(packagePath, Enumerable.Repeat((byte)'X', packageBytes.Length).ToArray());
             PackageVerificationResult invalid = await verifier.VerifyAsync(directory, manifestPath);
             Assert.False(invalid.IsValid);
+            Assert.Contains(invalid.Errors, error => error.Contains("SHA-256", StringComparison.Ordinal));
         }
         finally
         {
