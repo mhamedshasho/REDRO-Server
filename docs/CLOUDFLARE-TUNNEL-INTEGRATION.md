@@ -4,7 +4,7 @@
 
 The Windows installer will ship the Cloudflare `cloudflared` connector as a separate, pinned third-party executable alongside REDRO Server. It is not a Cloudflare API client secret and must not be compiled into the REDRO application binary.
 
-For the first supported release, use a **remotely-managed Cloudflare Tunnel** and a user-supplied **Tunnel token**. The owner creates the tunnel in their own Cloudflare account, configures its public hostname to forward to REDRO Workload Ingress at `http://127.0.0.1:5088`, then pastes the tunnel token into REDRO setup.
+For the first supported release, use a **remotely-managed Cloudflare Tunnel** and a user-supplied **Tunnel token**. The owner creates the tunnel in their own Cloudflare account, configures its public hostname to forward to REDRO Workload Ingress at `http://127.0.0.1:5088`, then pastes the tunnel token into REDRO setup. The public app URL uses the Workload Ingress path form `https://your-hostname/s/{site-slug}/` until hostname-to-site mapping is implemented.
 
 The public hostname forwards requests to Workload Ingress; the existing `/s/{slug}/{**path}` route continues to select the explicitly configured local site. Do not expose the Control Plane listener or database through the tunnel.
 
