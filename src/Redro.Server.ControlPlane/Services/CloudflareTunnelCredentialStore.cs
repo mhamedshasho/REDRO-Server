@@ -160,11 +160,13 @@ public sealed class CloudflareTunnelCredentialStore
             }
             finally
             {
+                Marshal.Copy(new byte[output.Length], 0, output.Data, output.Length);
                 LocalFree(output.Data);
             }
         }
         finally
         {
+            Marshal.Copy(new byte[value.Length], 0, inputPointer, value.Length);
             Marshal.FreeHGlobal(inputPointer);
         }
     }
