@@ -1,11 +1,12 @@
 using System.Text;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
-public sealed class IngressStartupValidator(IConfiguration configuration) : IHostedService
+public sealed class IngressStartupValidator(IConfiguration configuration, IOptionsMonitor<IngressOptions> options) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var ingress = configuration.GetSection("Ingress").Get<IngressOptions>() ?? new IngressOptions();
+        var ingress = options.CurrentValue;
         var enabledSites = ingress.Sites.Where(site => site.Enabled).ToArray();
         var duplicateSlug = enabledSites
             .GroupBy(site => site.Slug, StringComparer.Ordinal)
