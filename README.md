@@ -4,7 +4,7 @@
 
 REDRO Server turns supported Windows 11 and Windows Server 2022/2025 machines into manageable self-hosted server platforms. Customers use one dashboard to manage projects, services, data and applications.
 
- > **Project status:** Early development. The repository includes a Windows monitoring agent, Windows Service hosting for the Control Plane and Workload Ingress, persistent node identity, HTTPS enrollment API, signed heartbeat telemetry, SQLite node registry, authenticated dashboard, administrator roles, audit events, managed hosted-site configuration, and customer-owned Cloudflare credential onboarding. The technician payload is self-contained and includes a Windows host preflight diagnostic. The signed one-click installer and Linux workload runtime are not yet complete. This prototype is not production-ready and must not be exposed to the public internet.
+**Project status:** Early development. The repository includes a Windows monitoring agent, Windows Service hosting for the Control Plane and Workload Ingress, persistent node identity, HTTPS enrollment API, signed heartbeat telemetry, SQLite node registry, authenticated dashboard, administrator roles, audit events, managed hosted-site configuration, and customer-owned Cloudflare credential onboarding. The technician payload is self-contained and includes a Windows host preflight diagnostic. The signed one-click installer and Linux workload runtime are not yet complete. This prototype is not production-ready and must not be exposed to the public internet.
 
 ## Product principles
 
@@ -18,25 +18,24 @@ REDRO Server turns supported Windows 11 and Windows Server 2022/2025 machines in
 
 ## Supported hosts
 
-- Windows 11 (primary target).
-- Windows 10 22H2, subject to edition, patch level and security assessment.
-- Windows 7 and Linux are outside the initial scope.
+- Windows 11 x64.
+- Windows Server 2022 x64.
+- Windows Server 2025 x64.
 
-Windows 10 standard support ended on October 14, 2025. Production deployments must assess available Extended Security Updates or another supported security arrangement. An unpatched host must not be represented as secure.
+Windows 10, Windows 7, and Linux hosts are outside the initial supported scope.
 
 ## Planned capabilities
 
-1. Windows Server Agent running as a Windows Service.
-2. Hardware, disk, memory, CPU and network health collection in the Windows agent (initial implementation).
-3. Secure device enrollment and signed telemetry heartbeats (initial implementation).
-4. Cookie-based administrator login, bootstrap owner provisioning, role checks and audit events (initial implementation; MFA and password recovery remain outstanding).
-5. Central dashboard for multiple customer nodes.
-6. Customer and IT-administrator permission separation.
-7. PostgreSQL-based backend services, REST, realtime and object storage.
-8. Application deployment and lifecycle management.
-9. Server Doctor diagnostics, approved repair actions and incident reporting.
-10. Automated backups, restore testing and disaster recovery.
-11. Offline-aware dashboard behavior and reconnect handling.
+1. Windows Agent, Control Plane, and Workload Ingress as Windows Services.
+2. Hardware, disk, memory, CPU and network health collection.
+3. Secure device enrollment and signed telemetry heartbeats.
+4. Authenticated dashboard, Owner/Admin roles, audit events and hosted-site management.
+5. Customer-owned Cloudflare Tunnel credential onboarding (connection lifecycle still pending).
+6. Multi-project provisioning with isolated PostgreSQL databases.
+7. Authentication, REST, Realtime and object storage services.
+8. Functions and application deployment.
+9. Monitoring, backups, restore testing and disaster recovery.
+10. Server Doctor diagnostics, approved repair actions and incident reporting.
 
 ## Remote access and public hosting
 
@@ -46,8 +45,10 @@ REDRO Connect is the planned outbound-tunnel layer for exposing approved custome
 
 ```text
 src/
-  Redro.Server.Agent/       Windows service agent
-  Redro.Server.ControlPlane/ Enrollment API and node registry
+  Redro.Server.Agent/          Windows service agent
+  Redro.Server.ControlPlane/   Dashboard, management API and node registry
+  Redro.Server.WorkloadIngress/ Loopback-only application ingress
+scripts/                       Host preflight, kit build and verification
 tests/
   Redro.Server.Agent.Tests/ Agent and enrollment unit tests
 docs/
@@ -78,11 +79,11 @@ Development prerequisites:
 - .NET 10 SDK to restore, build and run the test suite.
 - PowerShell 7 or Windows PowerShell 5.1 for administration scripts.
 
-Runtime prerequisites for the current framework-dependent builds:
-- Install the .NET 10 ASP.NET Core Runtime (the .NET 10 SDK also includes the runtime) on the Windows host.
-- No separate SQLite server or database installation is required; the current Control Plane uses an embedded SQLite file.
-- Node.js and Docker are not required to run the current server processes.
-- A future signed self-contained Windows installer is planned so end users will not need to install .NET separately; that installer is not available yet.
+Runtime notes:
+- The technician payload publishes self-contained Windows x64 executables; customer PCs do not need a separate .NET runtime for those executables.
+- The current Control Plane uses an embedded SQLite file; no separate SQLite server is required.
+- Node.js and Docker are not required for the current native Windows services.
+- PostgreSQL and the Supabase-like workload services will be delivered through a separately managed runtime after offline installation and Windows Server compatibility are proven.
 
 Build:
 
