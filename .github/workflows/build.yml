@@ -63,3 +63,14 @@ jobs:
 
       - name: Test
         run: dotnet test .\REDRO.Server.sln --configuration Release --no-build
+
+      - name: Publish Runtime Manager self-contained EXE
+        shell: pwsh
+        run: .\scripts\publish-runtime-manager.ps1 -Configuration Release
+
+      - name: Upload Runtime Manager EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: redro-runtime-manager-win-x64
+          path: artifacts/runtime-manager/Redro.Server.RuntimeManager.exe
+          if-no-files-found: error
