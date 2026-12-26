@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 1,
+  "Product": "REDRO-Server",
+  "TargetPlatform": "windows-x64-wsl2",
+  "Packages": [
+    {
+      "Id": "ubuntu-rootfs",
+      "Version": "24.04",
+      "FileName": "ubuntu-24.04-wsl-amd64.wsl",
+      "SizeBytes": 1,
+      "Sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

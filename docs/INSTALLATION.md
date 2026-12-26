@@ -58,6 +58,18 @@ The bootstrap Owner is created only when the administrator database is empty. St
 - No automatic power-on after power loss; configure firmware AC power recovery and consider a UPS.
 - No claim of production readiness.
 
+## Runtime Manager EXE preview
+
+The Runtime Manager can be published as a self-contained Windows x64 executable from an elevated PowerShell session on a machine with the .NET 10 SDK:
+
+```powershell
+.\scripts\publish-runtime-manager.ps1 -Configuration Release
+```
+
+The output is `artifacts\runtime-manager\Redro.Server.RuntimeManager.exe`. The executable is a Windows Service host. It currently performs a fixed WSL distribution enumeration and readiness probe at the configured interval; it does not yet install WSL, import Ubuntu, install Docker, or deploy PostgreSQL/Supabase workloads. Do not register it on a customer machine until the runtime installation and rollback milestones are complete.
+
+The same self-contained EXE is uploaded by the Windows GitHub Actions `Build` workflow as the `redro-runtime-manager-win-x64` artifact.
+
 
 ## Node identity storage
 

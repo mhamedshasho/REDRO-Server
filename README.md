@@ -1,82 +1,79 @@
 # REDRO Server
 
-**A Windows-first, self-hosted server management platform for developers and businesses.**
+**A Windows-first, self-hosted backend and server management platform for developers, technicians and businesses.**
 
-REDRO Server turns supported Windows 10 and Windows 11 PCs into manageable server nodes. Customers use a simple dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
+REDRO Server is designed to turn supported Windows 11 and Windows Server hosts into managed self-hosted server nodes. Customers use a guided installer and dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
 
-> **Project status:** Early development. The repository includes a Windows monitoring agent, persistent node identity, HTTPS enrollment API, signed heartbeat with CPU/RAM/disk/network telemetry, SQLite node registry, and initial cookie-based administrator authentication and roles. Telemetry is stored as the latest snapshot per node and is available through an authenticated node-detail API. It is not production-ready and must not be exposed to the public internet.
+> **Project status:** Early development. The repository contains a Windows monitoring Agent, persistent node identity, HTTPS enrollment API, signed telemetry heartbeats, SQLite node registry, initial administrator authentication and dashboard, plus the first Runtime Manager foundation. The runtime installer, offline WSL/Ubuntu/Docker bundle, PostgreSQL/Supabase-compatible workload stack, production hardening and signed release installer are not complete. Do not expose this development build to the public internet.
+
+## Confirmed platform scope
+
+- Windows 11 x64.
+- Windows Server x64 (supported editions must pass the installer's compatibility policy).
+- Linux hosts and Windows client versions other than Windows 11 are outside the initial target.
 
 ## Product principles
 
 - **Self-hosted first:** customer workloads and data remain on customer-controlled machines.
 - **No REDRO usage quotas:** no artificial limits on projects, users, databases, API calls or runtime. Actual capacity is determined by hardware, network conditions and configured safety controls.
-- **Optional paid infrastructure:** external VPS, relay, domains, backup storage, email and SMS providers may be used, but are not mandatory.
+- **Offline-friendly installation:** technicians can bring a verified installation bundle to a host with limited or no internet access.
 - **Dashboard-first operations:** customers should not need a command line for routine tasks.
 - **IT-controlled advanced operations:** privileged actions require explicit authorization, audit records and safe recovery procedures.
 - **Recoverable by design:** automatic service recovery, verified backups, clear incidents and documented manual recovery.
 - **Open integration:** prefer maintained open-source components and audit each dependency's license, security posture and support status.
 
-## Supported hosts
+## Current implementation
 
-- Windows 11 (primary target).
-- Windows 10 22H2, subject to edition, patch level and security assessment.
-- Windows 7 and Linux are outside the initial scope.
-
-Windows 10 standard support ended on October 14, 2025. Production deployments must assess available Extended Security Updates or another supported security arrangement. An unpatched host must not be represented as secure.
+1. Windows monitoring Agent service with hardware, disk, OS and network health collection.
+2. Persistent node identity with DPAPI-protected signing key.
+3. HTTPS enrollment API with one-time challenge proof and SQLite node registry.
+4. Signed heartbeat telemetry with timestamp freshness and replay protection.
+5. Initial cookie-based administrator authentication, roles and audit events.
+6. Responsive browser dashboard with node overview, node details and audit-log view.
+7. Runtime Manager Windows Service foundation: WSL distribution enumeration, bounded readiness probe and safe process invocation.
 
 ## Planned capabilities
 
-1. Windows Server Agent running as a Windows Service.
-2. Hardware, disk, memory, CPU and network health collection in the Windows agent (initial implementation).
-3. Secure device enrollment and signed telemetry heartbeats (initial implementation).
-4. Cookie-based administrator login, bootstrap owner provisioning, role checks and audit events (initial implementation; MFA and password recovery remain outstanding).
-5. Central dashboard for multiple customer nodes.
-6. Customer and IT-administrator permission separation.
-7. PostgreSQL-based backend services, REST, realtime and object storage.
-8. Application deployment and lifecycle management.
-9. Server Doctor diagnostics, approved repair actions and incident reporting.
-10. Automated backups, restore testing and disaster recovery.
-11. Offline-aware dashboard behavior and reconnect handling.
+1. Dedicated Windows service identity and managed WSL2 distribution provisioning.
+2. Offline Ubuntu and Docker Engine/Compose deployment.
+3. PostgreSQL, authentication, REST, realtime and object storage services.
+4. Application deployment and environment management.
+5. Verified backups, restore and restore verification.
+6. Server Doctor diagnostics and approved repair actions.
+7. Signed offline package manifests, resumable installation and rollback.
+8. Production security hardening, MFA, tenant isolation and signed releases.
 
 ## Repository layout
 
 ```text
 src/
-  Redro.Server.Agent/       Windows service agent
-  Redro.Server.ControlPlane/ Enrollment API and node registry
+  Redro.Server.Agent/          Windows monitoring service
+  Redro.Server.ControlPlane/   Enrollment API, dashboard and node registry
+  Redro.Server.RuntimeManager/ Managed WSL runtime lifecycle service
 tests/
-  Redro.Server.Agent.Tests/ Agent and enrollment unit tests
+  Redro.Server.Agent.Tests/
 docs/
   ARCHITECTURE.md
   CONTROL-PLANE-ENROLLMENT.md
+  RUNTIME-MANAGER.md
   SECURITY.md
   ROADMAP.md
-.github/
-  workflows/
 ```
+
+## Runtime Manager design constraint
+
+WSL distributions are registered per Windows user. The REDRO distribution must be imported and managed under the same dedicated Windows identity that runs the Runtime Manager service. It must not be imported under an interactive administrator account and then expected to appear to LocalSystem or LocalService. The installer must provision this identity securely, set restrictive NTFS permissions and verify startup after reboot without an interactive sign-in.
+
+The Runtime Manager does not expose arbitrary shell execution. Its initial readiness probe invokes a fixed executable with an argument list, uses bounded timeouts and does not stop customer workloads when the Windows service is stopped.
 
 ## Development
 
 Prerequisites:
-- Windows 10 22H2 or Windows 11.
+- Windows 11 or a supported Windows Server edition.
 - .NET 10 SDK.
 - PowerShell 7 or Windows PowerShell 5.1.
 
-Build:
-
-```powershell
-dotnet restore .\REDRO.Server.sln
-dotnet build .\REDRO.Server.sln --configuration Release
-dotnet test .\REDRO.Server.sln --configuration Release
-```
-
-Run the agent interactively during development:
-
-```powershell
-dotnet run --project .\src\Redro.Server.Agent
-```
-
-The agent collects local health, creates a persistent Windows-protected node identity, and sends a signed heartbeat with the current telemetry snapshot. The signature covers both the timestamp/nonce and a SHA-256 digest of the telemetry JSON. The control plane verifies one-time enrollment challenges, heartbeat signatures, timestamps and replay protection; it persists node identity, last-seen status and the latest telemetry snapshot in SQLite. Authenticated users can retrieve node overview and detail data. Initial administrator authentication uses secure cookies, a bootstrap Owner account, PBKDF2 password hashing through ASP.NET Core Identity's password hasher, Owner/Admin/Operator/Viewer roles, and SQLite audit events. MFA, password recovery, customer tenancy, browser dashboard, remote control, database installation and automatic repairs are not yet implemented.
+The solution is `REDRO.Server.sln`. Build and test instructions will be enabled as the Runtime Manager implementation and CI coverage are completed.
 
 ## Safety
 
