@@ -85,6 +85,9 @@ jobs:
             }
           }
 
+          & (Join-Path $output "Diagnostics\\verify-technician-kit.ps1") -KitDirectory $output
+          if ($LASTEXITCODE -ne 0) { throw "Technician kit SHA-256 verification failed." }
+
           Write-Host "Offline technician payload verified."
 
       - name: Upload offline technician kit
