@@ -61,16 +61,10 @@ foreach ($item in $projects) {
     }
 }
 
-Write-Host "[5/5] Creating SHA-256 manifest and field notes..."
-$manifestPath = Join-Path $outputRoot "SHA256SUMS.txt"
-$hashLines = Get-ChildItem -LiteralPath $payloadRoot -File -Recurse |
-    Sort-Object FullName |
-    ForEach-Object {
-        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-        $relative = $_.FullName.Substring($outputRoot.Length).TrimStart('\')
-        "$hash  $relative"
-    }
-Set-Content -LiteralPath $manifestPath -Value $hashLines -Encoding UTF8
+Write-Host "[5/5] Adding diagnostics and creating the SHA-256 manifest..."
+$diagnosticsRoot = Join-Path $outputRoot "Diagnostics"
+New-Item -ItemType Directory -Path $diagnosticsRoot -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "test-windows-host.ps1") -Destination (Join-Path $diagnosticsRoot "test-windows-host.ps1") -Force
 
 $notes = @'
 REDRO SERVER — TECHNICIAN KIT
@@ -79,6 +73,7 @@ Payload:
 - ControlPlane: administrator dashboard and management API.
 - WorkloadIngress: isolated local application ingress.
 - Agent: Windows host monitoring service.
+- Diagnostics: Windows compatibility preflight.
 
 This kit contains self-contained Windows x64 application builds. The customer PC does not need the .NET runtime installed.
 
@@ -87,11 +82,23 @@ This is a prepared application payload, not yet a one-click installer.
 Do not manually register services or expose ports until the signed REDRO installer
 and service configuration are provided by a later release.
 
+Run Diagnostics\test-windows-host.ps1 before installation.
 For installation, use the supported REDRO Setup application when available.
 Keep this kit offline and protect it from unauthorized modification.
 Verify files against SHA256SUMS.txt after copying.
 '@
 Set-Content -LiteralPath (Join-Path $outputRoot "READ-ME-FIRST.txt") -Value $notes -Encoding UTF8
+
+$manifestPath = Join-Path $outputRoot "SHA256SUMS.txt"
+$hashLines = Get-ChildItem -LiteralPath $outputRoot -File -Recurse |
+    Where-Object { -not $_.FullName.Equals($manifestPath, [StringComparison]::OrdinalIgnoreCase) } |
+    Sort-Object FullName |
+    ForEach-Object {
+        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        $relative = $_.FullName.Substring($outputRoot.Length).TrimStart('\')
+        "$hash  $relative"
+    }
+Set-Content -LiteralPath $manifestPath -Value $hashLines -Encoding UTF8
 
 Write-Host ""
 Write-Host "Technician payload prepared: $outputRoot"
