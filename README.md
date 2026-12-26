@@ -2,9 +2,9 @@
 
 **A Windows-first, self-hosted server management platform for developers and businesses.**
 
-REDRO Server turns supported Windows 10 and Windows 11 PCs into manageable server nodes. Customers use a simple dashboard; authorized IT administrators handle advanced operations, diagnostics and recovery.
+REDRO Server turns supported Windows 11 and Windows Server 2022/2025 machines into manageable self-hosted server platforms. Customers use one dashboard to manage projects, services, data and applications.
 
-> **Project status:** Early development. The repository includes a Windows monitoring agent, persistent node identity, HTTPS enrollment API, signed heartbeat with CPU/RAM/disk/network telemetry, SQLite node registry, and initial cookie-based administrator authentication and roles. Telemetry is stored as the latest snapshot per node and is available through an authenticated node-detail API. It is not production-ready and must not be exposed to the public internet.
+ > **Project status:** Early development. The repository includes a Windows monitoring agent, Windows Service hosting for the Control Plane and Workload Ingress, persistent node identity, HTTPS enrollment API, signed heartbeat telemetry, SQLite node registry, authenticated dashboard, administrator roles, audit events, managed hosted-site configuration, and customer-owned Cloudflare credential onboarding. The technician payload is self-contained and includes a Windows host preflight diagnostic. The signed one-click installer and Linux workload runtime are not yet complete. This prototype is not production-ready and must not be exposed to the public internet.
 
 ## Product principles
 
@@ -63,7 +63,7 @@ docs/
 
 The intended workflow is technician-led: prepare one offline USB/external-drive kit, visit the customer, run REDRO Setup as Administrator, and finish configuration in the dashboard. Customers should not need developer tools or terminal commands.
 
-A self-contained Windows x64 payload builder is now available:
+A self-contained Windows x64 payload builder and host preflight diagnostic are now available:
 
 ```powershell
 .\scripts\prepare-technician-kit.ps1
@@ -74,7 +74,7 @@ It creates `artifacts\technician-kit` with Control Plane, Workload Ingress, Agen
 ## Development
 
 Development prerequisites:
-- Windows 11 (recommended) or a suitably patched Windows 10 22H2 host.
+- Windows 11 x64, Windows Server 2022, or Windows Server 2025 x64.
 - .NET 10 SDK to restore, build and run the test suite.
 - PowerShell 7 or Windows PowerShell 5.1 for administration scripts.
 
@@ -98,7 +98,7 @@ Run the agent interactively during development:
 dotnet run --project .\src\Redro.Server.Agent
 ```
 
-The agent collects local health, creates a persistent Windows-protected node identity, and sends a signed heartbeat with the current telemetry snapshot. The signature covers both the timestamp/nonce and a SHA-256 digest of the telemetry JSON. The control plane verifies one-time enrollment challenges, heartbeat signatures, timestamps and replay protection; it persists node identity, last-seen status and the latest telemetry snapshot in SQLite. Authenticated users can retrieve node overview and detail data. Initial administrator authentication uses secure cookies, a bootstrap Owner account, PBKDF2 password hashing through ASP.NET Core Identity's password hasher, Owner/Admin/Operator/Viewer roles, and SQLite audit events. MFA, password recovery, customer tenancy, browser dashboard, remote control, database installation and automatic repairs are not yet implemented.
+The agent collects local health, creates a persistent Windows-protected node identity, and sends a signed heartbeat with the current telemetry snapshot. The Control Plane verifies enrollment challenges, heartbeat signatures, timestamps and replay protection; it persists node identity, last-seen status and the latest telemetry snapshot in SQLite. The browser dashboard supports secure cookie authentication, bootstrap Owner setup, Owner/Admin/Operator/Viewer roles, node overview/detail, audit logs, hosted-site configuration and Cloudflare Tunnel credential onboarding. MFA, password recovery, customer tenancy, full database provisioning, the WSL2 workload runtime, and automatic repairs are not yet implemented.
 
 ## Safety
 
