@@ -21,6 +21,7 @@ var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 builder.Services.AddSingleton(new NodeRepository(databasePath));
 builder.Services.AddSingleton(new AdminAccountRepository(databasePath));
 builder.Services.AddSingleton<IngressSiteConfigurationStore>();
+builder.Services.AddSingleton<CloudflareTunnelCredentialStore>();
 builder.Services.AddSingleton<EnrollmentChallengeStore>();
 builder.Services.AddSingleton<IPasswordHasher<AdminAccount>, PasswordHasher<AdminAccount>>();
 builder.Services
@@ -603,6 +604,82 @@ app.MapPut("/api/v1/admin/ingress/sites", async (
     return Results.Ok(new { saved = true, siteCount = sites.Count, enabledCount = enabled.Length });
 }).RequireAuthorization(policy => policy.RequireRole("Owner", "Admin")).RequireRateLimiting("admin");
 
+app.MapGet("/api/v1/admin/cloudflare-tunnel", (CloudflareTunnelCredentialStore store) =>
+    Results.Ok(new { configured = store.IsConfigured, connectorStatus = store.IsConfigured ? "not_connected" : "not_configured", connectorImplemented = false }))
+    .RequireAuthorization(policy => policy.RequireRole("Owner"))
+    .RequireRateLimiting("admin");
+
+app.MapPut("/api/v1/admin/cloudflare-tunnel", async (
+    CloudflareTunnelTokenRequest request,
+    HttpContext context,
+    IAntiforgery antiforgery,
+    CloudflareTunnelCredentialStore store,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    try { await antiforgery.ValidateRequestAsync(context); }
+    catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "csrf_validation_failed" }); }
+
+    var token = request.Token;
+    if (string.IsNullOrWhiteSpace(token) || token.Length is < 64 or > 4096 ||
+        token.Any(character => character < 0x21 || character > 0x7e))
+        return Results.BadRequest(new { error = "invalid_tunnel_token" });
+
+    try
+    {
+        await store.SaveAsync(token, cancellationToken);
+    }
+    catch (PlatformNotSupportedException)
+    {
+        return Results.Problem("Cloudflare Tunnel credential storage is supported on Windows hosts only.", statusCode: StatusCodes.Status501NotImplemented);
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
+    {
+        return Results.Problem("The Tunnel token could not be stored securely. Check REDRO service account permissions.", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "cloudflare_tunnel_token_saved",
+        "customer_owned_tunnel",
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.Ok(new { saved = true, connectorStatus = "not_connected", connectorImplemented = false });
+}).RequireAuthorization(policy => policy.RequireRole("Owner")).RequireRateLimiting("admin");
+
+app.MapDelete("/api/v1/admin/cloudflare-tunnel", async (
+    HttpContext context,
+    IAntiforgery antiforgery,
+    CloudflareTunnelCredentialStore store,
+    AdminAccountRepository accountRepository,
+    CancellationToken cancellationToken) =>
+{
+    try { await antiforgery.ValidateRequestAsync(context); }
+    catch (AntiforgeryValidationException) { return Results.BadRequest(new { error = "csrf_validation_failed" }); }
+
+    try { await store.DeleteAsync(cancellationToken); }
+    catch (PlatformNotSupportedException)
+    {
+        return Results.Problem("Cloudflare Tunnel credential storage is supported on Windows hosts only.", statusCode: StatusCodes.Status501NotImplemented);
+    }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+    {
+        return Results.Problem("The saved Tunnel token could not be removed. Check REDRO service account permissions.", statusCode: StatusCodes.Status500InternalServerError);
+    }
+
+    await accountRepository.WriteAuditAsync(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier),
+        "cloudflare_tunnel_disconnected",
+        "customer_owned_tunnel",
+        context.Connection.RemoteIpAddress?.ToString(),
+        DateTimeOffset.UtcNow,
+        cancellationToken);
+
+    return Results.NoContent();
+}).RequireAuthorization(policy => policy.RequireRole("Owner")).RequireRateLimiting("admin");
+
 app.MapGet("/api/v1/admin/audit", async (
     int? limit,
     AdminAccountRepository accountRepository,
@@ -919,6 +996,7 @@ static bool IsValidP256PublicKey(string pem)
     }
 }
 
+public sealed record CloudflareTunnelTokenRequest(string Token);
 public sealed record AdminLoginRequest(string Username, string Password);
 public sealed record AdminCreateUserRequest(string Username, string Password, string Role);
 public sealed record EnrollmentChallengeRequest(string NodeId, string PublicKeyPem);
