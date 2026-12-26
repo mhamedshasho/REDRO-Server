@@ -33,6 +33,24 @@ public sealed class OfflinePackageVerifier
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
+    public async Task<PackageVerificationResult> VerifySignedAsync(
+        string bundleDirectory,
+        string manifestPath,
+        string signaturePath,
+        string trustedPublicKeyPem,
+        CancellationToken cancellationToken = default)
+    {
+        ManifestSignatureVerificationResult signature = await new ManifestSignatureVerifier()
+            .VerifyAsync(bundleDirectory, manifestPath, signaturePath, trustedPublicKeyPem, cancellationToken);
+
+        if (!signature.IsValid)
+        {
+            return Invalid(signature.Error ?? "The detached manifest signature is invalid.");
+        }
+
+        return await VerifyAsync(bundleDirectory, manifestPath, cancellationToken);
+    }
+
     public async Task<PackageVerificationResult> VerifyAsync(
         string bundleDirectory,
         string manifestPath,

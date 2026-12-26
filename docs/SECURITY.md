@@ -26,7 +26,7 @@ REDRO Server manages business infrastructure. Security controls are release requ
 - Apply least-privilege NTFS ACLs to runtime files and persistent customer data.
 - The Runtime Manager must use fixed, allow-listed operations. It must not expose arbitrary command execution over the network.
 - A Runtime Manager restart or upgrade must not stop or erase customer workloads.
-- Offline packages must be hash-verified and, for production, signed by a trusted REDRO release key.
+- Offline packages must be hash-verified and, for production, signed by a trusted REDRO release key. Runtime Manager release provisioning must call `VerifySignedAsync`; the unsigned verifier is intended only for development fixtures and must not be used for production bundles.
 
 ## Remote operations
 

@@ -66,6 +66,10 @@
 
 No production release until security review, clean installation, upgrade, rollback, backup restoration, reconnect, power-loss recovery and long-duration workload tests pass on every supported Windows edition.
 
+## Runtime Manager security milestone update
+
+The Runtime Manager now exposes a detached-manifest verification path using a trusted ECDSA P-256 public key supplied by deployment configuration. Signature verification covers the exact manifest bytes and runs before package hash and path checks; the existing unsigned verification method remains available for development fixtures only. Release provisioning must use `VerifySignedAsync` with a release key.
+
 ## Telemetry milestone update
 
 The Windows agent sends its collected host snapshot with each signed heartbeat. The control plane verifies the telemetry digest as part of the ECDSA signature, validates basic metric ranges and collection sizes, and stores the latest snapshot per node in SQLite. Historical time-series retention, alerting and customer tenancy remain future work.

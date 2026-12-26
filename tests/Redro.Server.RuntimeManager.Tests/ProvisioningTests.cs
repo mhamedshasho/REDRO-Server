@@ -89,4 +89,48 @@ public sealed class ProvisioningTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SignedPackageVerifier_RequiresValidDetachedSignature()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"redro-signed-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        string packagePath = Path.Combine(directory, "runtime.pkg");
+        string manifestPath = Path.Combine(directory, "manifest.json");
+        string signaturePath = Path.Combine(directory, "manifest.sig");
+        byte[] packageBytes = "signed package payload"u8.ToArray();
+
+        try
+        {
+            await File.WriteAllBytesAsync(packagePath, packageBytes);
+            var manifest = new OfflinePackageManifest(
+                1, "REDRO-Server", "windows-x64-wsl2",
+                [new OfflinePackage("ubuntu-rootfs", "24.04", "runtime.pkg",
+                    packageBytes.Length, Convert.ToHexString(SHA256.HashData(packageBytes)).ToLowerInvariant())]);
+            byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
+            await File.WriteAllBytesAsync(manifestPath, manifestBytes);
+
+            using ECDsa signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            string publicKeyPem = signingKey.ExportSubjectPublicKeyInfoPem();
+            byte[] signature = signingKey.SignData(manifestBytes, HashAlgorithmName.SHA256);
+            await File.WriteAllBytesAsync(signaturePath, signature);
+
+            var verifier = new OfflinePackageVerifier();
+            PackageVerificationResult valid = await verifier.VerifySignedAsync(
+                directory, manifestPath, signaturePath, publicKeyPem);
+            Assert.True(valid.IsValid);
+            Assert.Equal(1, valid.VerifiedPackages);
+
+            manifestBytes[0] ^= 0x01;
+            await File.WriteAllBytesAsync(manifestPath, manifestBytes);
+            PackageVerificationResult tampered = await verifier.VerifySignedAsync(
+                directory, manifestPath, signaturePath, publicKeyPem);
+            Assert.False(tampered.IsValid);
+            Assert.Contains(tampered.Errors, error => error.Contains("signature", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }
