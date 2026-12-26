@@ -35,6 +35,18 @@ MVP does not ask for a Cloudflare API token. Tunnel creation and hostname routin
 - Save it securely, start the connector, and show connected/disconnected/error status without exposing credentials.
 - Provide a copyable local diagnostic bundle with secrets, headers, raw request paths, and visitor addresses excluded.
 
+## Current implementation status
+
+The Control Plane now includes an Owner-only Remote Access dashboard view and credential endpoints:
+
+- `GET /api/v1/admin/cloudflare-tunnel` reports whether a token is configured without returning it.
+- `PUT /api/v1/admin/cloudflare-tunnel` accepts the customer's Tunnel token over the authenticated HTTPS Control Plane API, validates its basic shape, and stores it encrypted with Windows DPAPI machine scope.
+- `DELETE /api/v1/admin/cloudflare-tunnel` removes the saved credential.
+- The credential directory is restricted with Windows ACLs to SYSTEM, local Administrators, and the identity running the REDRO Control Plane process.
+- Credential changes are recorded in the administrator audit log without including the token.
+
+**Important:** this is the credential setup foundation only. The Control Plane deliberately reports `connectorImplemented: false`; it does not yet launch `cloudflared.exe`, establish the tunnel, or monitor connection health. Saving a token does not enable public access. The connector process manager, pinned binary packaging, and end-to-end Windows tests remain required before the feature can be called connected or production-ready.
+
 ## Security boundaries
 
 - Never route the tunnel to the Control Plane, SQLite files, arbitrary filesystem paths, arbitrary LAN destinations, or unconfigured ports.
