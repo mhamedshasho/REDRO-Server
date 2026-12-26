@@ -1,0 +1,44 @@
+name: REDRO Server CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore .\REDRO.Server.sln
+
+      - name: Build
+        run: dotnet build .\REDRO.Server.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test .\REDRO.Server.sln --configuration Release --no-build --logger "trx;LogFileName=redro-tests.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redro-test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
