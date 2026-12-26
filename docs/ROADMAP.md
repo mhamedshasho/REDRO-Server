@@ -5,7 +5,7 @@
 - [x] Document product principles and security baseline.
 - [x] Add agent solution and CI build.
 - [x] Add unit tests.
-- [ ] Add signed release packaging.
+- [x] Add self-contained Windows x64 technician payload builder with SHA-256 manifest and CI packaging validation.\n- [ ] Build and sign the one-click technician installer (services, HTTPS, firewall, first-run wizard, upgrade and rollback).
 
 ## Milestone 1 — Local Windows Agent
 - [x] Windows Service lifecycle foundation.
