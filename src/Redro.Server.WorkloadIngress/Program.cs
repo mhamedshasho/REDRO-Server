@@ -7,6 +7,10 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService(options =>
+{
+    options.ServiceName = "REDRO Server Workload Ingress";
+});
 
 var sharedIngressConfigPath = builder.Configuration["REDRO_INGRESS_CONFIG_PATH"];
 if (!string.IsNullOrWhiteSpace(sharedIngressConfigPath))
