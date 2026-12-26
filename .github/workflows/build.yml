@@ -63,3 +63,25 @@ jobs:
 
       - name: Test
         run: dotnet test .\REDRO.Server.sln --configuration Release --no-build
+
+      - name: Build offline technician payload
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "redro-technician-kit"
+          .\scripts\prepare-technician-kit.ps1 -OutputDirectory $output
+
+          $required = @(
+            "Payload\ControlPlane\Redro.Server.ControlPlane.exe",
+            "Payload\WorkloadIngress\Redro.Server.WorkloadIngress.exe",
+            "Payload\Agent\Redro.Server.Agent.exe",
+            "SHA256SUMS.txt"
+          )
+
+          foreach ($relativePath in $required) {
+            $path = Join-Path $output $relativePath
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Technician payload is missing required file: $relativePath"
+            }
+          }
+
+          Write-Host "Offline technician payload verified."
