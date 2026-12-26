@@ -27,6 +27,15 @@ if (!Uri.TryCreate(listenUrl, UriKind.Absolute, out var listenUri) ||
 
 builder.WebHost.UseUrls(listenUri.ToString().TrimEnd('/'));
 builder.Services.Configure<IngressOptions>(builder.Configuration.GetSection("Ingress"));
+builder.Services.AddSingleton<IOptionsChangeTokenSource<IngressOptions>>(
+    new ConfigurationChangeTokenSource<IngressOptions>(Options.DefaultName, builder.Configuration.GetSection("RedroManagedIngress")));
+builder.Services.Configure<IngressOptions>(options =>
+{
+    if (builder.Configuration.GetValue<bool>("RedroManagedIngress:Managed"))
+    {
+        options.Sites = builder.Configuration.GetSection("RedroManagedIngress:Sites").Get<List<IngressSite>>() ?? [];
+    }
+});
 builder.Services.AddHostedService<IngressStartupValidator>();
 
 var perSiteLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
