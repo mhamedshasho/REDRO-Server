@@ -83,7 +83,7 @@ This is a prepared application payload, not yet a one-click installer.
 Do not manually register services or expose ports until the signed REDRO installer
 and service configuration are provided by a later release.
 
-Run Diagnostics\test-windows-host.ps1 before installation.
+Run Diagnostics\verify-technician-kit.ps1 and Diagnostics\test-windows-host.ps1 before installation.
 For installation, use the supported REDRO Setup application when available.
 Keep this kit offline and protect it from unauthorized modification.
 Verify files against SHA256SUMS.txt after copying.
