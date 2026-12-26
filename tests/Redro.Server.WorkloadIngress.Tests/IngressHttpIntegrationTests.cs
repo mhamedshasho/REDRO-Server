@@ -165,6 +165,49 @@ public sealed class IngressHttpIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void StartupRejectsEnabledSiteWithNonLoopbackUpstream()
+    {
+        using var factory = CreateConfiguredFactory(new Dictionary<string, string?>
+        {
+            ["Ingress:Sites:0:Slug"] = "unsafe-site",
+            ["Ingress:Sites:0:UpstreamBaseUrl"] = "http://192.168.1.10:3000",
+            ["Ingress:Sites:0:Enabled"] = "true",
+            ["Ingress:Sites:0:AccessMode"] = "PublicReadOnly"
+        });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void StartupRejectsDuplicateEnabledSiteSlugs()
+    {
+        using var factory = CreateConfiguredFactory(new Dictionary<string, string?>
+        {
+            ["Ingress:Sites:0:Slug"] = "duplicate-site",
+            ["Ingress:Sites:0:UpstreamBaseUrl"] = "http://127.0.0.1:3000",
+            ["Ingress:Sites:0:Enabled"] = "true",
+            ["Ingress:Sites:0:AccessMode"] = "PublicReadOnly",
+            ["Ingress:Sites:1:Slug"] = "duplicate-site",
+            ["Ingress:Sites:1:UpstreamBaseUrl"] = "http://127.0.0.1:3001",
+            ["Ingress:Sites:1:Enabled"] = "true",
+            ["Ingress:Sites:1:AccessMode"] = "PublicReadOnly"
+        });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void StartupRejectsOutOfRangeRateLimit()
+    {
+        using var factory = CreateConfiguredFactory(new Dictionary<string, string?>
+        {
+            ["Ingress:RateLimitPerSite"] = "0"
+        });
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
+    [Fact]
     public async Task RateLimitIsIsolatedPerConfiguredSite()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -191,6 +234,11 @@ public sealed class IngressHttpIntegrationTests : IDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedRequest.StatusCode);
         Assert.Equal(HttpStatusCode.BadGateway, secondSiteRequest.StatusCode);
     }
+
+    private static WebApplicationFactory<Program> CreateConfiguredFactory(Dictionary<string, string?> values) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(values)));
 
     private static WebApplicationFactory<Program> CreateFactory(string accessMode, string upstreamBaseUrl = "http://127.0.0.1:65534") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
