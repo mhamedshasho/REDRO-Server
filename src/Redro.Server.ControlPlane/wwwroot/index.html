@@ -122,7 +122,7 @@
           <ol class="setup-steps">
             <li>Create or sign in to your own Cloudflare account and add the domain you want to use.</li>
             <li>Open <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare Zero Trust</a>, go to Networks → Connectors → Cloudflare Tunnels, and create a remotely-managed Tunnel.</li>
-            <li>In the Tunnel's Public Hostnames settings, route your hostname to <code>http://127.0.0.1:5088</code>. REDRO Workload Ingress will route requests to the configured site slug.</li>
+            <li>In the Tunnel's Public Hostnames settings, route your hostname to <code>http://127.0.0.1:5088</code>. Open the app at <code>https://your-hostname/s/your-site-slug/</code>; replace the slug with the one from Hosted sites.</li>
             <li>Copy the Tunnel token shown by Cloudflare and paste it below. Do not share it with anyone.</li>
           </ol>
           <form id="cloudflare-token-form" class="user-create-form">
