@@ -5,7 +5,7 @@
 The technician brings a prepared REDRO USB/external drive. The customer should not need to install developer tools, download runtimes, or type commands.
 
 1. Confirm the PC is supported: Windows 11 x64, Windows Server 2022, or Windows Server 2025.
-2. Connect the technician drive, run `Diagnostics\\test-windows-host.ps1`, resolve all FAIL results, and verify the kit's SHA-256 manifest.
+2. Connect the technician drive, run `Diagnostics\test-windows-host.ps1`, resolve all FAIL results, and verify the kit's SHA-256 manifest.
 3. Run the signed REDRO Setup application as Administrator (installer is a release requirement and is not available yet).
 4. Let Setup install and configure the Control Plane, Workload Ingress, and Agent.
 5. Open the local dashboard, create/confirm the Owner account, and run the built-in health check.
@@ -20,7 +20,7 @@ On the technician's preparation PC, install the .NET 10 SDK once, clone/download
 .\scripts\prepare-technician-kit.ps1
 ```
 
-The script publishes self-contained Windows x64 builds for all three server components and creates a SHA-256 manifest under `artifacts\technician-kit`. It does not modify a customer PC.
+The script publishes self-contained Windows x64 builds for all three server components, includes the Windows host preflight diagnostic, and creates a SHA-256 manifest covering the complete package under `artifacts\technician-kit`. It does not modify a customer PC.
 
 ## What to keep on the technician drive
 
