@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -36,6 +38,7 @@ public sealed class CloudflareTunnelCredentialStore
 
         var directory = Path.GetDirectoryName(_credentialPath)!;
         Directory.CreateDirectory(directory);
+        await RestrictDirectoryAccessAsync(directory, cancellationToken);
         var temporaryPath = _credentialPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -83,6 +86,42 @@ public sealed class CloudflareTunnelCredentialStore
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task RestrictDirectoryAccessAsync(string directory, CancellationToken cancellationToken)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var sid = identity.User?.Value;
+        if (string.IsNullOrWhiteSpace(sid))
+        {
+            throw new UnauthorizedAccessException("The REDRO process identity could not be resolved for credential ACL setup.");
+        }
+
+        var startInfo = new ProcessStartInfo("icacls.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        };
+        startInfo.ArgumentList.Add(directory);
+        startInfo.ArgumentList.Add("/inheritance:r");
+        startInfo.ArgumentList.Add("/grant:r");
+        startInfo.ArgumentList.Add("*S-1-5-18:(OI)(CI)F");
+        startInfo.ArgumentList.Add("*S-1-5-32-544:(OI)(CI)F");
+        startInfo.ArgumentList.Add($"*{sid}:(OI)(CI)F");
+        startInfo.ArgumentList.Add("/T");
+        startInfo.ArgumentList.Add("/C");
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Could not start Windows ACL configuration.");
+        var standardErrorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken);
+        var standardError = await standardErrorTask;
+        if (process.ExitCode != 0)
+        {
+            throw new UnauthorizedAccessException("Could not restrict Cloudflare credential directory permissions: " + standardError);
+        }
     }
 
     private static void EnsureWindows()
