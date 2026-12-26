@@ -4,8 +4,8 @@
 
 The technician brings a prepared REDRO USB/external drive. The customer should not need to install developer tools, download runtimes, or type commands.
 
-1. Confirm the PC is supported: Windows 11 x64 is the primary target. Windows 10 22H2 is conditional and must be fully patched.
-2. Connect the technician drive and verify the kit's SHA-256 manifest.
+1. Confirm the PC is supported: Windows 11 x64, Windows Server 2022, or Windows Server 2025.
+2. Connect the technician drive, run `Diagnostics\\test-windows-host.ps1`, resolve all FAIL results, and verify the kit's SHA-256 manifest.
 3. Run the signed REDRO Setup application as Administrator (installer is a release requirement and is not available yet).
 4. Let Setup install and configure the Control Plane, Workload Ingress, and Agent.
 5. Open the local dashboard, create/confirm the Owner account, and run the built-in health check.
