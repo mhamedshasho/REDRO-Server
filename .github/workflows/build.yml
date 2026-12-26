@@ -74,6 +74,7 @@ jobs:
             "Payload\ControlPlane\Redro.Server.ControlPlane.exe",
             "Payload\WorkloadIngress\Redro.Server.WorkloadIngress.exe",
             "Payload\Agent\Redro.Server.Agent.exe",
+            "Diagnostics\test-windows-host.ps1",
             "SHA256SUMS.txt"
           )
 
