@@ -16,7 +16,9 @@ public sealed class IngressSiteConfigurationStore(IConfiguration configuration)
         get
         {
             var configured = configuration["REDRO_INGRESS_CONFIG_PATH"];
-            return string.IsNullOrWhiteSpace(configured) ? null : Path.GetFullPath(configured);
+            return string.IsNullOrWhiteSpace(configured) || !Path.IsPathFullyQualified(configured)
+                ? null
+                : Path.GetFullPath(configured);
         }
     }
 
