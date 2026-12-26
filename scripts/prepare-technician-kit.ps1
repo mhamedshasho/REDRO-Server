@@ -65,6 +65,7 @@ Write-Host "[5/5] Adding diagnostics and creating the SHA-256 manifest..."
 $diagnosticsRoot = Join-Path $outputRoot "Diagnostics"
 New-Item -ItemType Directory -Path $diagnosticsRoot -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "test-windows-host.ps1") -Destination (Join-Path $diagnosticsRoot "test-windows-host.ps1") -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "verify-technician-kit.ps1") -Destination (Join-Path $diagnosticsRoot "verify-technician-kit.ps1") -Force
 
 $notes = @'
 REDRO SERVER — TECHNICIAN KIT
@@ -73,7 +74,7 @@ Payload:
 - ControlPlane: administrator dashboard and management API.
 - WorkloadIngress: isolated local application ingress.
 - Agent: Windows host monitoring service.
-- Diagnostics: Windows compatibility preflight.
+- Diagnostics: Windows compatibility preflight and SHA-256 verification.
 
 This kit contains self-contained Windows x64 application builds. The customer PC does not need the .NET runtime installed.
 
