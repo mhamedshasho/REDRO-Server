@@ -95,7 +95,7 @@ $("#logout-button").addEventListener("click", async () => {
 });
 
 function navigate(view) {
-  if (!views.includes(view) || (view === "audit" && !["Owner", "Admin"].includes(state.user?.role)) || (view === "users" && state.user?.role !== "Owner")) return;
+  if (!views.includes(view) || (view === "audit" && !["Owner", "Admin"].includes(state.user?.role)) || (view === "users" && state.user?.role !== "Owner") || (view === "ingress" && !["Owner", "Admin"].includes(state.user?.role))) return;
   state.currentView = view;
   views.forEach((name) => { $(`#${name}-view`).hidden = name !== view; });
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
