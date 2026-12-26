@@ -37,8 +37,8 @@ if ($outputRoot.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
 }
 
 Write-Host "[1/4] Restoring the solution packages..."
-& dotnet restore $solution
-if ($LASTEXITCODE -ne 0) { throw "Package restore failed. No technician kit was created." }
+& dotnet restore $solution --runtime $Runtime
+if ($LASTEXITCODE -ne 0) { throw "Runtime-specific package restore failed. No technician kit was created." }
 
 if (Test-Path -LiteralPath $outputRoot) {
     Remove-Item -LiteralPath $outputRoot -Recurse -Force
