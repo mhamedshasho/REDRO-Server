@@ -26,7 +26,7 @@ public sealed class IngressSiteConfigurationStore(IConfiguration configuration)
         if (path is null || !File.Exists(path)) return null;
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
         var document = await JsonSerializer.DeserializeAsync<IngressSiteDocument>(stream, JsonOptions, cancellationToken);
-        return document?.Ingress?.Sites ?? [];
+        return document?.RedroManagedIngress?.Sites ?? [];
     }
 
     public async Task<bool> WriteAsync(IReadOnlyList<IngressSiteRecord> sites, CancellationToken cancellationToken = default)
@@ -43,7 +43,7 @@ public sealed class IngressSiteConfigurationStore(IConfiguration configuration)
             {
                 await JsonSerializer.SerializeAsync(stream, new IngressSiteDocument
                 {
-                    Ingress = new IngressSiteSection { Sites = sites }
+                    RedroManagedIngress = new IngressSiteSection { Managed = true, Sites = sites }
                 }, JsonOptions, cancellationToken);
                 await stream.FlushAsync(cancellationToken);
             }
@@ -57,8 +57,8 @@ public sealed class IngressSiteConfigurationStore(IConfiguration configuration)
     }
 }
 
-public sealed class IngressSiteDocument { public IngressSiteSection? Ingress { get; set; } }
-public sealed class IngressSiteSection { public IReadOnlyList<IngressSiteRecord> Sites { get; set; } = []; }
+public sealed class IngressSiteDocument { public IngressSiteSection? RedroManagedIngress { get; set; } }
+public sealed class IngressSiteSection { public bool Managed { get; set; } public IReadOnlyList<IngressSiteRecord> Sites { get; set; } = []; }
 public sealed class IngressSiteRecord
 {
     public string Slug { get; set; } = string.Empty;
