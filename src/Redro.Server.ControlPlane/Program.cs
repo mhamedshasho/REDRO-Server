@@ -562,6 +562,9 @@ app.MapPut("/api/v1/admin/ingress/sites", async (
     if (sites is null || sites.Count > 100)
         return Results.BadRequest(new { error = "invalid_site_collection" });
 
+    if (sites.Any(site => site is null))
+        return Results.BadRequest(new { error = "invalid_site_configuration" });
+
     var enabled = sites.Where(site => site.Enabled).ToArray();
     if (enabled.GroupBy(site => site.Slug, StringComparer.Ordinal).Any(group => group.Count() > 1))
         return Results.BadRequest(new { error = "duplicate_enabled_slug" });
