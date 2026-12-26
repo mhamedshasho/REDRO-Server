@@ -2,7 +2,7 @@ using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-public sealed class IngressStartupValidator(IConfiguration configuration, IOptionsMonitor<IngressOptions> options) : IHostedService
+internal sealed class IngressStartupValidator(IConfiguration configuration, IOptionsMonitor<IngressOptions> options) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
