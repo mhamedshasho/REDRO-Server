@@ -63,7 +63,12 @@ The Windows agent now sends its collected host snapshot with each signed heartbe
 The control plane now serves a responsive browser dashboard from its own origin. The dashboard uses the existing secure cookie session and antiforgery token flow, displays fleet counts and latest node telemetry, supports node detail inspection, and provides an audit-log view for Owner/Admin roles. Dashboard JavaScript syntax is checked in CI. The browser UI does not expose enrollment secrets or private node keys. It requires HTTPS because the management API and authentication cookies enforce secure transport.
 
 
-## Milestone 6 — REDRO Connect remote access (planned; not implemented)
+
+### Hosted sites dashboard update
+
+The Control Plane now includes a Hosted sites view for Owner/Admin users. It can add, enable, disable and remove local site definitions. Mutations require the existing authenticated session and antiforgery token, pass the admin rate limiter, and write an audit event. Site definitions are atomically written to a separately configured shared JSON file (`REDRO_INGRESS_CONFIG_PATH`); Workload Ingress watches that file and reloads the managed collection independently of manually configured appsettings entries. The file stores only the bearer-token environment-variable name, never the secret value. The shared path must be absolute and protected by Windows filesystem permissions. This remains local prototype management; no tunnel is started and no public exposure is enabled.
+
+## Milestone 6 — REDRO Connect remote access (prototype foundation)
 
 - [x] Add an isolated loopback-only Workload Ingress prototype with explicit site slugs and loopback-only upstream validation; never expose the admin Control Plane or database ports.
 - [ ] Persist a managed site registry with Owner-only CRUD, validated slugs, host/path routing and explicit upstream allow-list (current prototype reads local configuration only).
@@ -71,8 +76,10 @@ The control plane now serves a responsive browser dashboard from its own origin.
 - [ ] Prototype Cloudflare Quick Tunnel for temporary developer demos only; label its generated hostname as ephemeral.
 - [ ] Add named-tunnel onboarding for customers who already have a domain/hostname configured with the provider.
 - [ ] Protect provider credentials with Windows DPAPI and restrictive ACLs; add rotation and revocation.
-- [ ] Add Owner-only dashboard controls, exposure confirmation, endpoint status and audit events.
-- [ ] Add public ingress authentication, per-site rate limits, upload/time limits, forwarded-header validation and access logs.
+- [x] Add authenticated Owner/Admin dashboard controls for local site configuration with CSRF validation, rate limiting and audit events.
+- [x] Store dashboard-managed site metadata in an atomically replaced shared JSON file; reload the ingress site's collection without mixing it with manual appsettings entries.
+- [x] Add Protected API bearer authentication, read-only public mode, per-site request limits, body-size limits, forwarded-header filtering and privacy-conscious access logs.
+- [ ] Add upload policy, per-customer identity, robust timeout controls and a customer-facing access-log view.
 - [ ] Test reconnect, provider outage, host reboot, credential revocation, path isolation and denial of access to local management ports.
 - [ ] Complete an external security review before any public beta.
 
