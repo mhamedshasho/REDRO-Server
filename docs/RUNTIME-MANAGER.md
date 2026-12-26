@@ -1,59 +1,61 @@
-# REDRO Runtime Manager — Foundation
+# REDRO Runtime Provisioning Engine
 
-## Responsibility
+## Scope of this milestone
 
-The Runtime Manager is a Windows Service responsible for observing the managed WSL distribution and reporting its readiness. It is intentionally separate from the monitoring Agent and the Control Plane.
+This milestone adds the offline bundle verification foundation, a durable provisioning journal, a constrained stage-transition graph and a preflight planner. It does not yet install WSL, Ubuntu, Docker or application workloads.
 
-The initial implementation:
+## Offline package manifest
 
-- Runs as the `REDRO Server Runtime Manager` Windows Service.
-- Resolves `wsl.exe` from the Windows system directory rather than relying on an interactive user's PATH.
-- Enumerates distributions registered to the service identity.
-- Checks the configured distribution using a fixed, non-interactive `/usr/bin/true` probe.
-- Uses argument-list process invocation; it does not concatenate user input into a shell command.
-- Applies command timeouts and terminates timed-out WSL client processes.
-- Logs readiness state without logging environment variables, credentials or customer data.
-- Does not stop WSL or customer workloads when the Windows service stops.
+The bundle manifest is JSON with schema version 1 and the target platform `windows-x64-wsl2`. Each package entry declares a stable identifier, version, file name, exact byte size and SHA-256 digest.
 
-## Important WSL identity constraint
+The verifier:
 
-WSL distributions are registered per Windows user. The Windows service identity must therefore be the same dedicated Windows identity that owns/imports the REDRO distribution. Registering the distribution under an administrator's interactive account and then running this service as LocalSystem or LocalService will not make that distribution visible to the service.
+- Rejects unsupported schema/product/platform identifiers.
+- Rejects unknown JSON fields.
+- Limits the package count to 256 and each package to 20 GiB.
+- Requires unique package IDs and file names.
+- Rejects path traversal, directory paths and reparse-point package files.
+- Checks exact file size and streams SHA-256 verification.
+- Uses fixed-time digest comparison.
+- Never downloads packages or executes package contents.
 
-The production installer must provision a dedicated local service identity, import the distribution under that identity, apply least-privilege NTFS ACLs to the runtime data directory, and configure the Windows service to run under that identity. It must not store the account password in application configuration or logs. The installer must validate the service identity and distribution registration before declaring installation complete.
+The example manifest is a schema illustration only. Its placeholder digest and size are not a usable package.
 
-A Windows service configured for automatic startup can start the WSL distribution after boot without an interactive desktop login, provided the distribution is registered to that service identity and the host's WSL virtualization prerequisites are available. This behavior remains a release-gate integration test on every supported Windows edition.
+**Integrity is not authenticity:** SHA-256 only verifies that a file matches the manifest. An attacker able to replace both can create a matching pair. Production bundles must verify a detached digital signature over the manifest using a pinned REDRO release public key before any package is trusted. Signature verification and key rotation are not implemented in this milestone.
 
-## Deliberate non-goals for this foundation
+## Durable provisioning journal
 
-- Importing or upgrading Ubuntu distributions.
-- Installing Docker Engine or Compose.
-- Loading application images.
-- Starting PostgreSQL or Supabase-compatible services.
-- Modifying Windows optional features.
-- Creating or changing Windows service accounts.
-- Exposing remote command execution.
+The journal records schema version, installation ID, last completed stage, update timestamp and a non-secret failure code. Writes use a same-directory temporary file, flush to disk and atomic replacement. Credentials, environment variables, package contents and customer data must never be written into the journal.
 
-These operations will be added only with signed, hash-verified offline packages, explicit state transitions, bounded retries, rollback, and audit records.
+Allowed stages are sequential:
 
-## Configuration
+1. Preflight complete.
+2. Bundle verified.
+3. WSL prerequisites ready.
+4. Distribution imported.
+5. Docker installed.
+6. Workloads loaded.
+7. Health checks passed.
+8. Completed.
 
-The service reads the `RuntimeManager` configuration section:
+Failure can return to preflight for a deliberate retry. Completed installations are terminal; upgrades must use a separate upgrade state machine and must never reset customer data.
 
-| Setting | Default | Bounds |
-|---|---:|---:|
-| `DistributionName` | `REDRO-Server` | Non-empty distribution name |
-| `ProbeIntervalSeconds` | 30 | 10–300 seconds |
-| `CommandTimeoutSeconds` | 20 | 5–120 seconds |
+## Preflight planner
 
-The current service uses safe defaults when optional configuration is absent. The installer must eventually write and validate the configured distribution name.
+Provisioning is blocked unless the host is Windows x64, the installer has the required elevation, hardware virtualization is available, WSL is available and the dedicated service identity has been provisioned. The planner is pure and does not modify Windows settings.
 
-## Release gates
+## Service identity decision
 
-Before production use, validate on clean Windows 11 and supported Windows Server hosts:
+WSL distributions are registered per Windows user. Runtime provisioning must import and run the distribution under a dedicated, least-privilege Windows identity. Do not assume LocalSystem, LocalService or an interactive administrator's distribution registration is interchangeable.
 
-1. Service starts at system boot before interactive sign-in.
-2. The service identity can enumerate and start only its managed distribution.
-3. The distribution becomes ready after a cold boot and after a Windows restart.
-4. Restarting the Runtime Manager does not stop customer workloads.
-5. Missing WSL, missing distribution, timeout and failed probes produce distinct actionable states.
-6. Runtime data remains intact across service upgrades and Windows restarts.
+The installer must use Windows-supported service-account provisioning and secure credential handling. It must not write account passwords to configuration, scripts, command-line arguments or logs. Until a secure identity provisioning design has been validated on all supported Windows editions, the engine must stop before WSL import.
+
+## Next implementation steps
+
+1. Verify detached manifest signatures using a pinned release key.
+2. Add Windows host capability detection and edition/version compatibility policy.
+3. Implement secure dedicated service identity provisioning.
+4. Import the verified Ubuntu WSL package under that identity.
+5. Configure and install Docker Engine/Compose from verified offline packages.
+6. Load signed workload images and persist data outside disposable containers.
+7. Add rollback boundaries and reboot integration tests.
