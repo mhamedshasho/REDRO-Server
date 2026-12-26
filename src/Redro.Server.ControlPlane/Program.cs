@@ -13,9 +13,21 @@ using Microsoft.AspNetCore.Http.Features;
 using Redro.Server.ControlPlane.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService(options =>
+{
+    options.ServiceName = "REDRO Server Control Plane";
+});
 
+var defaultDataDirectory = OperatingSystem.IsWindows()
+    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "REDRO", "Server", "Data")
+    : Path.Combine(builder.Environment.ContentRootPath, "data");
 var databasePath = builder.Configuration["REDRO_CONTROL_PLANE_DB"]
-    ?? Path.Combine(builder.Environment.ContentRootPath, "data", "redro-control-plane.db");
+    ?? Path.Combine(defaultDataDirectory, "redro-control-plane.db");
+var databaseDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath));
+if (!string.IsNullOrWhiteSpace(databaseDirectory))
+{
+    Directory.CreateDirectory(databaseDirectory);
+}
 var enrollmentToken = builder.Configuration["REDRO_ENROLLMENT_TOKEN"];
 
 builder.Services.AddSingleton(new NodeRepository(databasePath));
