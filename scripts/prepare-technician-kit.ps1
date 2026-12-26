@@ -28,8 +28,12 @@ if (-not (Test-Path -LiteralPath $solution -PathType Leaf)) {
 }
 
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
-if ($outputRoot.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Choose an output directory outside the source repository to avoid packaging build files."
+$defaultOutputRoot = [IO.Path]::GetFullPath((Join-Path $root "artifacts\technician-kit"))
+$repositoryRoot = [IO.Path]::GetFullPath($root).TrimEnd('\') + '\'
+if ($outputRoot.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
+    ($outputRoot.StartsWith($repositoryRoot, [StringComparison]::OrdinalIgnoreCase) -and
+     -not $outputRoot.Equals($defaultOutputRoot, [StringComparison]::OrdinalIgnoreCase))) {
+    throw "Use the default artifacts\technician-kit folder or choose an output directory outside the source repository."
 }
 
 Write-Host "[1/4] Restoring the solution packages..."
